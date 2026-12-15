@@ -179,6 +179,9 @@ else()
 
   # Compile unwinding only for the current compilation target architecture
   add_definitions(-D_LIBUNWIND_IS_NATIVE_ONLY)
+  if(CLR_CMAKE_TARGET_LIBNX)
+    add_definitions(-D_LIBUNWIND_IS_BAREMETAL)
+  endif()
 
   include(CheckSymbolExists)
   check_symbol_exists(getauxval "sys/auxv.h" HAVE_GETAUXVAL)
@@ -216,7 +219,7 @@ else()
   include(${CLR_SRC_NATIVE_DIR}/external/llvm-libunwind.cmake)
 
   set(NATIVEAOT_LOCALIZE_LIBUNWIND_SYMBOLS OFF)
-  if(CLR_CMAKE_TARGET_UNIX AND NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_TARGET_ARCH_WASM)
+  if(CLR_CMAKE_TARGET_UNIX AND NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_TARGET_ARCH_WASM AND NOT CLR_CMAKE_TARGET_LIBNX)
     set(NATIVEAOT_LOCALIZE_LIBUNWIND_SYMBOLS ON)
   endif()
 
@@ -237,6 +240,21 @@ else()
   endif()
 
   set(ASM_SUFFIX S)
+endif()
+
+if(CLR_CMAKE_TARGET_LIBNX)
+  list(REMOVE_ITEM COMMON_RUNTIME_SOURCES
+    unix/PalUnix.cpp unix/PalCreateDump.cpp
+    ${GC_DIR}/unix/gcenv.unix.cpp ${GC_DIR}/unix/numasupport.cpp
+    ${GC_DIR}/unix/events.cpp ${GC_DIR}/unix/cgroup.cpp)
+  list(REMOVE_ITEM FULL_RUNTIME_SOURCES
+    unix/cgroupcpu.cpp unix/HardwareExceptions.cpp unix/UnixSignals.cpp)
+  list(APPEND COMMON_RUNTIME_SOURCES
+    libnx/PalLibnx.cpp libnx/gcenv.libnx.cpp
+    libnx/HardwareExceptions.cpp
+    libnx/LibnxMemory.c libnx/LibnxEvents.c libnx/LibnxThreads.c libnx/LibnxSystem.c)
+  list(APPEND RUNTIME_SOURCES_ARCH_ASM libnx/ExceptionResume.S)
+  include_directories(libnx)
 endif()
 
 if (CLR_CMAKE_TARGET_APPLE)
@@ -346,7 +364,7 @@ else()
   # OpenBSD marks the main executable's read-only segments immutable (mimmutable) at load,
   # so the runtime cannot mprotect the read-only GS cookie page to writable to initialize it.
   # Keep the cookie in writable memory there, like Apple.
-  if(NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_TARGET_ARCH_WASM AND NOT CLR_CMAKE_TARGET_OPENBSD)
+  if(NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_TARGET_ARCH_WASM AND NOT CLR_CMAKE_TARGET_OPENBSD AND NOT CLR_CMAKE_TARGET_LIBNX)
     add_definitions(-DFEATURE_READONLY_GS_COOKIE)
   endif()
   include(unix/configure.cmake)

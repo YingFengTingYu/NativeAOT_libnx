@@ -189,6 +189,10 @@ extern "C" void __managed__Startup();
 
 static int InitializeRuntime()
 {
+#ifdef TARGET_LIBNX
+    extern void PalPrintFatalError(const char*);
+    PalPrintFatalError("[AOTINIT] begin\n");
+#endif
     if (!RhInitialize(
 #ifdef NATIVEAOT_DLL
         /* isDll */ true
@@ -196,7 +200,15 @@ static int InitializeRuntime()
         /* isDll */ false
 #endif
         ))
+    {
+#ifdef TARGET_LIBNX
+        PalPrintFatalError("[AOTINIT] RhInitialize failed\n");
+#endif
         return -1;
+    }
+#ifdef TARGET_LIBNX
+    PalPrintFatalError("[AOTINIT] RhInitialize passed\n");
+#endif
 
     void * osModule = PalGetModuleHandleFromPointer((void*)&NATIVEAOT_ENTRYPOINT);
 
@@ -207,10 +219,20 @@ static int InitializeRuntime()
         (void*)&__unbox_a, (uint32_t)((char *)&__unbox_z - (char*)&__unbox_a),
         (void **)&c_classlibFunctions, _countof(c_classlibFunctions)))
     {
+#ifdef TARGET_LIBNX
+        PalPrintFatalError("[AOTINIT] RhRegisterOSModule failed\n");
+#endif
         return -1;
     }
 
+#ifdef TARGET_LIBNX
+    PalPrintFatalError("[AOTINIT] module registered\n");
+#endif
+
     InitializeModules(osModule, __modules_a, (int)((__modules_z - __modules_a)), (void **)&c_classlibFunctions, _countof(c_classlibFunctions));
+#ifdef TARGET_LIBNX
+    PalPrintFatalError("[AOTINIT] modules initialized\n");
+#endif
 
 #ifdef NATIVEAOT_DLL
     // Run startup method immediately for a native library
@@ -222,12 +244,28 @@ static int InitializeRuntime()
 
 #ifndef NATIVEAOT_DLL
 
+#ifdef TARGET_LIBNX
+// Returning to hbloader while managed threads are active unmaps their code.
+extern "C" { uint32_t __nx_applet_exit_mode = 1; }
+#endif
+
 #if defined(_WIN32)
 int __cdecl wmain(int argc, wchar_t* argv[])
 #else
 int main(int argc, char* argv[])
 #endif
 {
+#ifdef TARGET_LIBNX
+    // NSO and direct NRO launches can omit argv. NativeAOT removes argv[0]
+    // when creating the string[] passed to Main.
+    char image[] = "application";
+    char* fallback[] = { image, nullptr };
+    if (argc < 1 || !argv || !argv[0])
+    {
+        argc = 1;
+        argv = fallback;
+    }
+#endif
     int initval = InitializeRuntime();
     if (initval != 0)
         return initval;

@@ -527,7 +527,9 @@ int minipal_getcpufeatures(void)
 #if defined(HOST_ARM64)
 #if defined(HOST_UNIX)
 
-#if HAVE_AUXV_HWCAP_H || HAVE_ELF_AUX_INFO
+#if defined(HOST_LIBNX)
+    // Cortex-A57 baseline. libnx sysctlbyname only handles networking.
+#elif HAVE_AUXV_HWCAP_H || HAVE_ELF_AUX_INFO
 #if HAVE_AUXV_HWCAP_H
     unsigned long hwCap = getauxval(AT_HWCAP);
     unsigned long hwCap2 = getauxval(AT_HWCAP2);

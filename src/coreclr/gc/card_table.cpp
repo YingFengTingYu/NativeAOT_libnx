@@ -221,8 +221,11 @@ void gc_heap::get_card_table_element_layout (uint8_t* start, uint8_t* end, size_
     for (int element = brick_table_element; element <= total_bookkeeping_elements; element++)
     {
         layout[element] = layout[element - 1] + sizes[element - 1];
+#ifndef TARGET_LIBNX
         if (element != total_bookkeeping_elements)
+#endif
         {
+            // libnx commits only full pages up to the next boundary.
             layout[element] = ALIGN_UP(layout[element], alignment[element]);
         }
     }

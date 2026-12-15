@@ -1,7 +1,24 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#ifndef HOST_WINDOWS
+#if defined(HOST_LIBNX)
+#include <stdbool.h>
+#include <stdlib.h>
+#include <minipal/memorybarrierprocesswide.h>
+
+extern bool LibnxFlushThreadWrites(void);
+
+bool minipal_initialize_memory_barrier_process_wide(void)
+{
+    return true;
+}
+
+void minipal_memory_barrier_process_wide(void)
+{
+    if (!LibnxFlushThreadWrites())
+        abort();
+}
+#elif !defined(HOST_WINDOWS)
 
 #include <stdbool.h>
 #include <stdint.h>

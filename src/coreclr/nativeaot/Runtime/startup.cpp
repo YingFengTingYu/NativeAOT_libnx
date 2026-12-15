@@ -137,7 +137,12 @@ static bool InitDLL(HANDLE hPalInstance)
     STARTUP_TIMELINE_EVENT(NONGC_INIT_COMPLETE);
 
     if (!InitializeGC())
+    {
+#ifdef TARGET_LIBNX
+        PalPrintFatalError("[AOTINIT] InitializeGC() failed\n");
+#endif
         return false;
+    }
 
     STARTUP_TIMELINE_EVENT(GC_INIT_COMPLETE);
 
