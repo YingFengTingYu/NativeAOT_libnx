@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "NativeAOT_libnx contributors",
+  "classifications": ["Console", "libnx", "NativeAOT"],
+  "name": "libnx .NET 11 application",
+  "identity": "NativeAOT.Libnx.Application.CSharp",
+  "shortName": "libnx",
+  "sourceName": "LibnxApp",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "project" }
+}

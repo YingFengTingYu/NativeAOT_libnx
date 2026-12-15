@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>NativeAOT.Libnx.Templates</id>
+    <version>11.0.1-preview.1</version>
+    <authors>NativeAOT_libnx contributors</authors>
+    <description>C# project template for net11.0-libnx</description>
+    <packageTypes><packageType name="Template" /></packageTypes>
+  </metadata>
+  <files>
+    <file src="template/LibnxApp.csproj" target="content" />
+    <file src="template/.template.config/template.json" target="content/.template.config" />
+    <file src="../samples/Hello/Program.cs" target="content" />
+  </files>
+</package>

@@ -1,0 +1,7 @@
+<Project>
+  <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp' And '$(TargetFrameworkVersion)' == 'v11.0'">
+    <SdkSupportedTargetPlatformIdentifier Include="libnx" DisplayName="libnx" />
+  </ItemGroup>
+  <Import Project="Sdk.props" Sdk="NativeAOT.Libnx.Sdk"
+          Condition="'$(TargetPlatformIdentifier)' == 'libnx' And '$(TargetFrameworkVersion)' == 'v11.0' And '$(LibnxSdkRoot)' == ''" />
+</Project>
