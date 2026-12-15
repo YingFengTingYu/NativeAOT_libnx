@@ -22,3 +22,22 @@ foreach ($folder in 'Sdk','bindings','devkitpro','host','licenses','runtime') {
 $package.Save([IO.Path]::GetFullPath("$Root/NativeAOT.Libnx.Sdk.nuspec"))
 dotnet pack "$Root/NativeAOT.Libnx.Sdk.nuspec" -o "$Root/packages"
 if ($LASTEXITCODE) { throw 'SDK packaging failed' }
+
+# Bundle just the workload and installer. The target machine supplies its own .NET SDK.
+$Root = (Resolve-Path -LiteralPath $Root).Path
+$manifest = Get-Content "$PSScriptRoot/workload/WorkloadManifest.json" -Raw | ConvertFrom-Json
+$archive = Join-Path $Root "NativeAOT.Libnx.Workload.win-x64.zip"
+$stream = [IO.File]::Open($archive, [IO.FileMode]::Create)
+try {
+    $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($name in 'install-workload.ps1','workload/WorkloadManifest.json','workload/WorkloadManifest.targets') {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$PSScriptRoot/$name", $name)
+        }
+        foreach ($pack in $manifest.packs.PSObject.Properties) {
+            $name = "packages/$($pack.Name).$($pack.Value.version).nupkg"
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$Root/$name", $name, [IO.Compression.CompressionLevel]::NoCompression)
+        }
+    } finally { $zip.Dispose() }
+} finally { $stream.Dispose() }
+Write-Host "Local workload bundle: $archive"

@@ -1,12 +1,15 @@
 #requires -Version 7
 [CmdletBinding()]
 param(
-    [string]$Root = "$PSScriptRoot/../../artifacts/libnx/dotnet",
-    [string]$Feed = "$PSScriptRoot/../../artifacts/libnx/packages",
+    [string]$Root,
+    [string]$Feed,
     [string]$SourceDotnet = (Split-Path (Get-Command dotnet.exe -CommandType Application | Select-Object -First 1).Source)
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Requires Windows x64.' }
+$bundle = if (Test-Path "$PSScriptRoot/packages") { $PSScriptRoot } else { "$PSScriptRoot/../../artifacts/libnx" }
+if (!$Root) { $Root = "$bundle/dotnet" }
+if (!$Feed) { $Feed = "$bundle/packages" }
 $Root = [IO.Path]::GetFullPath($Root)
 $Feed = (Resolve-Path -LiteralPath $Feed).Path
 $SourceDotnet = (Resolve-Path -LiteralPath $SourceDotnet).Path
