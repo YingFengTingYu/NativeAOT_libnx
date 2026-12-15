@@ -1,0 +1,96 @@
+# .NET 11 NativeAOT for libnx
+
+在 Windows x64 上用 C# 开发 Switch 自制程序。安装本地工作负载后，项目使用标准的 `Microsoft.NET.Sdk`，目标框架为 `net11.0-libnx`。模板自带控制台、手柄和退出示例。客户端无需引用本仓库、编写 C 代码或声明 P/Invoke。
+
+本项目是社区移植，基于 [dotnet/runtime release/11.0](https://github.com/dotnet/runtime/commit/81b3306e17ccc2f3f29c7ffa492fa03a46fca299)。原账号在同一 fork 网络里已有 [NativeAOT_libnx_old](https://github.com/YingFengTingYu/NativeAOT_libnx_old)，这里通过 Git 导入上游完整提交历史并迁移旧版 PAL。GitHub 将本仓库显示为独立仓库。
+
+## 使用本地工作负载
+
+需要 Windows x64、PowerShell 7 和 .NET SDK 11.0.1xx x64。本文验证使用 11.0.101。首次还原需要 NuGet.org 或已有对应 .NET 11.0.1 包的缓存。本地开发包由下文的构建脚本生成，包含绑定、运行时、Windows 代码生成器和锁定版本的 devkitPro 工具链。
+
+将 `NativeAOT.Libnx.Workload.win-x64.zip` 放到当前目录，在 PowerShell 7 执行以下命令。安装目录须为空，建议使用较短且无空格的路径。
+
+```powershell
+Expand-Archive ./NativeAOT.Libnx.Workload.win-x64.zip -DestinationPath ./libnx-kit
+./libnx-kit/install-workload.ps1 -Root D:/libnx/dotnet
+. D:/libnx/dotnet/activate.ps1
+dotnet workload list
+dotnet new libnx -o MyGame
+Set-Location MyGame
+dotnet publish
+```
+
+产物位于 `bin/Release/net11.0-libnx/linux-arm64/publish/MyGame.nro`。也可用 `dotnet publish -c Release -o out`。NRO 内嵌图标、元数据和可选的 RomFS，只需复制 NRO。应用在控制台显示消息，按手柄 + 退出。
+
+安装脚本将 .NET CLI 复制到专用目录，在该目录注册 [workload manifest](workload/WorkloadManifest.json)，再从本地源执行 `dotnet workload install libnx --skip-manifest-update`。它不写入系统 SDK，激活脚本只改变当前 PowerShell 进程的环境。新窗口先运行 `. D:/libnx/dotnet/activate.ps1`。可通过 `(Get-Command dotnet).Source` 确认当前 CLI。
+
+### 项目文件
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-libnx</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LibnxTitle>MyGame</LibnxTitle>
+    <LibnxAuthor>Example</LibnxAuthor>
+    <LibnxVersion>1.0.0</LibnxVersion>
+  </PropertyGroup>
+</Project>
+```
+
+[自动导入](workload/WorkloadManifest.targets)设置默认平台版本 4.12，引用 `Libnx.dll` 并注入 NativeAOT 发布目标。已有项目可以继续像 [Hello.csproj](samples/Hello/Hello.csproj) 一样显式导入已准备好的 `Sdk/Sdk.props`。若显式导入在先，工作负载会跳过重复导入。
+
+| MSBuild 属性 | 用途 |
+| --- | --- |
+| `LibnxFormat` | 默认 `Nro`，也支持选择 `Nsp` 打包路径 |
+| `LibnxIcon` | 可选 JPEG 图标路径 |
+| `LibnxRomFs` | 默认嵌入项目下存在的 `romfs` 目录 |
+| `LibnxWindEngine` | WindEngine 静态宿主项目在导入 SDK 前设为 `true`，普通 C# 程序不需要 |
+| `WindSwitchApplicationId`、`WindSwitchUserSaveBytes`、`WindSwitchUserSaveJournalBytes` | NSP 的应用 ID、存档和日志容量。容量为 16 KiB 的正整数倍 |
+| `WindSwitchNspPacker`、`WindSwitchKeysPath` | 可选 NSP 路径所需的本机 hacBrewPack 和自有密钥文件。密钥保留在资源目录和版本控制之外 |
+
+NRO 可直接构建，不需要密钥。当前验证覆盖 NRO。NSP 仅做参数和本地依赖检查，尚未验证生成、安装或启动。真机测试待进行。
+
+## 绑定范围和 ABI
+
+使用 `using static Libnx.Nx;`，示例见 [Program.cs](samples/Hello/Program.cs)。绑定保留原始函数名、枚举、联合体、结构体、位域、内联数组、指针和回调。字符串按 C 接口使用以零结尾的字节序列，原生 bool 为 1 字节。指针的所有权、固定和回调生命周期由调用方管理。原生服务仍要求正确初始化、权限和固件版本。
+
+* [api.tsv](api.tsv) 记录头文件、函数名、实际入口和 C 签名。生成器检查 libnx 4.12.0 的全部 175 个 `switch/` 头文件，涵盖 3954 个 Switch 函数和 55 个兼容网络接口。234 个静态内联函数通过 SDK 内部的 C 桥调用。
+* 同时提供 3 个外部变量的地址访问器、112 个宏常量、结果码、颜色、手柄、等待及 IPC 辅助函数。C 预处理器的类型检测、编译属性和代码生成指令不作为运行时 API。
+* 该版本声明 `nfpFormat`，归档实际导出 `nfcFormat`。生成器显式映射。兼容层 `netdb.h` 的 `endhostent`、`endnetent`、`endprotoent`、`endservent`、`setservent` 在 libnx 与 newlib 中没有实现，未提供伪造的入口。
+* [链接测试](tests/check-link.ps1)要求每个函数和变量访问器均有 ARM64 定义。[ABI 测试](tests/Abi)核对 5590 项大小与偏移，另测位域和宏。这些检查不能证明每项设备服务均已在硬件上执行。
+
+## 从源码构建
+
+维护者需要 Docker Desktop（Linux 容器）、Visual Studio C++ x64 工具、CMake、Ninja 和支持 zstd 的 tar。应用开发者使用已经生成的工作负载即可。在仓库根目录执行以下命令。
+
+```powershell
+./ports/libnx/build-windows.ps1
+./ports/libnx/install-workload.ps1
+. ./artifacts/libnx/dotnet/activate.ps1
+```
+
+[构建脚本](build-windows.ps1)校验 [工具链 SHA-256](devkitpro.lock.json)，通过固定基础镜像编译 ARM64 库，在 Windows 编译交叉 JIT，再运行 ABI 和链接检查，发布独立 Hello，最后打包。可以用 `-DevkitPro D:/path/to/devkitpro` 指向已准备好的匹配版本。Docker 仅用于构建 SDK 中的原生运行时。Windows 发布在本机完成。
+
+* `artifacts/libnx/sdk` 供源码开发期间显式导入。
+* `artifacts/libnx/packages` 包含本地 SDK 和模板 NuGet 包。
+* `artifacts/libnx/NativeAOT.Libnx.Workload.win-x64.zip` 包含两个包、manifest 和独立安装脚本。此包供本地开发，工具链各组件保留各自许可。
+* `artifacts/libnx/hello/Hello.nro` 用于验证显式导入。
+
+更新 libnx 时，安装 Python 3.10+ 及 `libclang==18.1.1`，将 `CLANG_INCLUDE` 指向 Clang 内建头文件目录，将 `DEVKITPRO` 指向 devkitPro 根目录。运行 `python ports/libnx/generate.py` 后核对清单、类型和内联桥的变更，并重新执行链接和 ABI 测试。
+
+## 模拟器验证
+
+下例使用本机 Eden CLI 0.2.1，测试脚本创建独立便携配置，选择 Vulkan，并按顺序检查客体日志。它只结束本次启动的进程。模拟器不随 SDK 分发。
+
+```powershell
+./ports/libnx/tests/run-eden.ps1 -EdenCli D:/Eden/eden-cli.exe -Nro ./artifacts/libnx/hello/Hello.nro
+```
+
+已在 Eden 中验证 C# 入口和双人赛车回放。游戏客体使用 OpenGL 4.3 和已有的精灵光照采样路径。启用离屏特效时 Eden 0.2.1 在片头后退出。即使回放正常完成，Eden 也可能报告 Maxwell 着色器解码告警。该现象不能用于判定真实硬件上的 Deko3D 行为。
+
+## 运行时边界
+
+此工作负载复用 .NET 11.0.1 的 Linux ARM64 托管参考及编译包，内部 RID 因而显示为 `linux-arm64`。交叉 JIT 为 libnx 启用循环 GC 轮询，关闭内联 TLS，最终链接使用 libnx PAL、静态库和 Switch 链接脚本。使用工作站 GC、非并发回收和 Invariant Globalization。仅支持静态链接。Unix 文件系统、网络和加密 PAL 是子集，不能假定任意 Linux 原生库或所有 .NET API 都可用。
+
+上游运行时许可见 [LICENSE.TXT](../../LICENSE.TXT) 和 [第三方声明](../../THIRD-PARTY-NOTICES.TXT)。libnx 许可见 [LICENSE.libnx.md](LICENSE.libnx.md)。

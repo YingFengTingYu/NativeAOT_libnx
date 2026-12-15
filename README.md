@@ -1,3 +1,11 @@
+# NativeAOT_libnx
+
+[.NET 11 Switch 开发指南与安装说明](ports/libnx/README.md) · [C# 示例](ports/libnx/samples/Hello/Program.cs) · [libnx API 清单](ports/libnx/api.tsv)
+
+在 Windows x64 上安装本地 workload，使用 `dotnet new libnx` 和 `dotnet publish` 将 `net11.0-libnx` 项目交叉编译为 NRO。源代码基于 dotnet/runtime 的 release/11.0 分支。下方保留上游说明。
+
+---
+
 # .NET Runtime
 
 [![Build Status](https://dev.azure.com/dnceng-public/public/_apis/build/status/dotnet/runtime/runtime?branchName=main)](https://dev.azure.com/dnceng-public/public/_build/latest?definitionId=129&branchName=main)
