@@ -14,7 +14,9 @@ if(CLR_CMAKE_TARGET_LIBNX)
   # The initial libnx shim uses the public PAL declarations, but not the full
   # Unix implementation. Unprobed optional features remain disabled.
   set(HAVE_SYS_POLL_H 1)
-  set(HAVE_POSIX_MEMALIGN 1)
+  # devkitA64 newlib exports aligned_alloc, but not posix_memalign.
+  set(HAVE_ALIGNED_ALLOC 1)
+  set(HAVE_POSIX_MEMALIGN 0)
   set(HAVE_MALLOC_USABLE_SIZE 1)
   configure_file("${CLR_SRC_NATIVE_DIR}/libs/Common/pal_config.h.in"
     "${CMAKE_CURRENT_BINARY_DIR}/system-native-config/pal_config.h")
