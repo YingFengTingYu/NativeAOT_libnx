@@ -8,6 +8,9 @@
 #include <sys/sysctl.h>
 #include <net/if.h>
 
+Result *dotnet_libnx_addr_g_bsdResult(void) { return &g_bsdResult; }
+int *dotnet_libnx_addr_g_bsdErrno(void) { return &g_bsdErrno; }
+struct in_addr *dotnet_libnx_addr___nxlink_host(void) { return &__nxlink_host; }
 void * dotnet_libnx_armGetTls(void) { return armGetTls(); }
 u64 dotnet_libnx_armGetSystemTick(void) { return armGetSystemTick(); }
 u64 dotnet_libnx_armGetSystemTickFreq(void) { return armGetSystemTickFreq(); }

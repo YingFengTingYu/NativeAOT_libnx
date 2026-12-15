@@ -96,6 +96,55 @@ def managed(t, decay=False):
         return arrays.setdefault((el, t.element_count), "Buffer" + str(len(arrays)))
     raise ValueError((t.kind, t.spelling))
 
+
+# Expose the public variables through functions so thread-local storage resolves
+# separately on every calling thread. NativeAOT cannot P/Invoke C data symbols.
+variables = {"g_bsdResult": ("Result", "uint"), "g_bsdErrno": ("int", "int"),
+             "__nxlink_host": ("struct in_addr", "in_addr")}
+for name, (native, cs) in variables.items():
+    entry = "dotnet_libnx_addr_" + name
+    wrappers.append(f"{native} *{entry}(void) {{ return &{name}; }}")
+    imports.append(f'    [DllImport("__Internal", ExactSpelling = true)]\n'
+                   f'    private static extern {cs}* {entry}();\n'
+                   f'    public static ref {cs} {name} => ref *{entry}();')
+
+# Ask the target compiler to fold expressions (including sizeof) into constants.
+# Function-like macros are represented by C# helpers in Nx.cs.
+macros = {}
+for h in sorted((inc / "switch").rglob("*.h")):
+    for line in h.read_text(encoding="utf-8").splitlines():
+        match = re.match(r'^#define\s+([A-Z][A-Z0-9_]+)\s+(.+)', line)
+        if not match:
+            continue
+        name, value = match.groups()
+        if name in {"NX_PACKED", "NX_NORETURN", "NX_DEPRECATED", "NX_INLINE", "NX_CONSTEXPR"}:
+            continue
+        macros[name] = value.split("//")[0].strip()
+probe = includes
+for name, value in sorted(macros.items()):
+    if value.startswith("CONSOLE_ESC("):
+        constants.append(f'    public const string {name} = "\\u001b[{value[12:-1]}";')
+    elif value.startswith('"'):
+        constants.append(f"    public const string {name} = {value};")
+    elif re.fullmatch(r"\d+\.\d+f", value):
+        constants.append(f"    public const float {name} = {value};")
+    else:
+        probe += f"#ifdef {name}\nenum {{ nx_value_{name} = {name} }};\n#endif\n"
+values = ci.Index.create().parse("constants.c", args=args, unsaved_files=[("constants.c", probe)])
+for diag in values.diagnostics:
+    if diag.severity >= ci.Diagnostic.Error:
+        raise RuntimeError(str(diag))
+for c in values.cursor.get_children():
+    if c.kind != K.ENUM_DECL or not c.location.file or c.location.file.name != 'constants.c':
+        continue
+    for v in c.get_children():
+        if v.spelling.startswith("nx_value_"):
+            name = v.spelling.removeprefix("nx_value_")
+            value = v.enum_value
+            kind = "int" if value < 0 else "uint" if value <= 0xffffffff else "ulong"
+            constants.append(f"    public const {kind} {name} = {value};")
+print(f"{len(constants)} public macro constants, {len(variables)} public variables")
+
 for c in items:
     if c.kind in (K.ENUM_DECL, K.UNION_DECL, K.STRUCT_DECL):
         typename(c)
@@ -177,4 +226,4 @@ write("Libnx/Types.g.cs", prefix + "\n\n".join(types))
 write("native/inline.c", "\n".join(wrappers))
 write("api.tsv", "header\tname\tentrypoint\tsignature\n" + "\n".join(sorted(manifest)))
 write("tests/Abi/Checks.g.cs", "using Libnx;\npartial class Program {\n    static void Verify() {\n        " + "\n        ".join(checks) + "\n    }\n}")
-print(f"{len(manifest)} functions, {len(wrappers)-2} inline wrappers, {len(records)} records, {len(enums)} enums, {len(checks)} checks")
+print(f"{len(manifest)} functions, {len(wrappers)-2-len(variables)} inline wrappers, {len(records)} records, {len(enums)} enums, {len(checks)} checks")
