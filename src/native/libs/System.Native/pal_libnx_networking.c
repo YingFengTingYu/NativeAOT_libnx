@@ -11,6 +11,7 @@
 #include <arpa/inet.h>
 #include "pal_libnx_networking.h"
 #include "pal_interfaceaddresses.h"
+#include "pal_networkchange.h"
 
 // libnx exposes poll, but no epoll/kqueue. .NET keeps a registration for the
 // lifetime of a socket. Deliver each ready direction once, then rearm when a
@@ -442,4 +443,19 @@ int32_t SystemNative_GetNetworkInterfaces(int32_t* interfaceCount, NetworkInterf
     *interfaces = info;
     *addressList = ip;
     return 0;
+}
+
+// libnx has no netlink routing socket. Let callers choose a polling fallback.
+Error SystemNative_CreateNetworkChangeListenerSocket(intptr_t* sock)
+{
+    if (!sock) return Error_EFAULT;
+    *sock = -1;
+    return Error_ENOTSUP;
+}
+
+Error SystemNative_ReadEvents(intptr_t sock, NetworkChangeEvent onNetworkChange)
+{
+    (void)sock;
+    (void)onNetworkChange;
+    return Error_ENOTSUP;
 }

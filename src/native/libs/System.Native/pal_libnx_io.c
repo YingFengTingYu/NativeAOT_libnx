@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 #include <switch.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <limits.h>
@@ -240,7 +241,7 @@ int32_t SystemNative_PWrite(intptr_t fd, void* buffer, int32_t size, int64_t off
     return PositionedIo(fd, buffer, size, offset, true);
 }
 
-static int64_t PositionedVectorIo(intptr_t fd, IOVector* vectors, int32_t count, int64_t offset, bool writing)
+static int64_t VectorIo(intptr_t fd, IOVector* vectors, int32_t count, int64_t offset, bool writing, bool positioned)
 {
     if (count < 0 || count > 1024 || offset < 0 || (count > 0 && !vectors))
     {
@@ -260,11 +261,17 @@ static int64_t PositionedVectorIo(intptr_t fd, IOVector* vectors, int32_t count,
     }
     mutexLock(&s_positionLock);
     int64_t total = 0;
-    if (count == 0 && lseek((int)fd, 0, SEEK_CUR) < 0)
+    if (positioned && count == 0 && lseek((int)fd, 0, SEEK_CUR) < 0)
         total = -1;
     for (int32_t index = 0; index < count; index++)
     {
-        int64_t completed = PositionedIoLocked(fd, vectors[index].Base, vectors[index].Count, offset + total, writing);
+        int64_t completed;
+        if (positioned)
+            completed = PositionedIoLocked(fd, vectors[index].Base, vectors[index].Count, offset + total, writing);
+        else if (writing)
+            completed = write((int)fd, vectors[index].Base, vectors[index].Count);
+        else
+            completed = read((int)fd, vectors[index].Base, vectors[index].Count);
         if (completed < 0)
         {
             if (total == 0)
@@ -280,11 +287,20 @@ static int64_t PositionedVectorIo(intptr_t fd, IOVector* vectors, int32_t count,
 }
 int64_t SystemNative_PReadV(intptr_t fd, IOVector* vectors, int32_t count, int64_t offset)
 {
-    return PositionedVectorIo(fd, vectors, count, offset, false);
+    return VectorIo(fd, vectors, count, offset, false, true);
 }
 int64_t SystemNative_PWriteV(intptr_t fd, IOVector* vectors, int32_t count, int64_t offset)
 {
-    return PositionedVectorIo(fd, vectors, count, offset, true);
+    return VectorIo(fd, vectors, count, offset, true, true);
+}
+int64_t SystemNative_ReadV(intptr_t fd, IOVector* vectors, int32_t count)
+{
+    return VectorIo(fd, vectors, count, 0, false, false);
+}
+int64_t SystemNative_WriteV(intptr_t fd, IOVector* vectors, int32_t count)
+{
+    if (fd == 1 || fd == 2) LibnxInitializeDebugStdio();
+    return VectorIo(fd, vectors, count, 0, true, false);
 }
 
 int32_t SystemNative_MkDir(const char* path, int32_t mode)
@@ -406,4 +422,88 @@ int32_t SystemNative_GetPwUidR(uint32_t uid, Passwd* result, char* buffer, int32
     if (!result || size < 0) return EINVAL;
     memset(result, 0, sizeof(*result));
     return -1; // This filesystem host has no passwd database.
+}
+
+// The Switch process cannot exec a child, create Unix shared-memory objects
+// or persist anonymous pages to a file. Report that to BCL capability probes.
+static int UnsupportedFileOperation(void) { errno = ENOTSUP; return -1; }
+int32_t SystemNative_IsMemfdSupported(void) { return 0; }
+intptr_t SystemNative_MemfdCreate(const char* name, int32_t readOnly)
+{ (void)name; (void)readOnly; return UnsupportedFileOperation(); }
+intptr_t SystemNative_ShmOpen(const char* name, int32_t flags, int32_t mode)
+{ (void)name; (void)flags; (void)mode; return UnsupportedFileOperation(); }
+int32_t SystemNative_ShmUnlink(const char* name)
+{ (void)name; return UnsupportedFileOperation(); }
+int32_t SystemNative_MAdvise(void* address, uint64_t length, int32_t advice)
+{ (void)address; (void)length; (void)advice; return UnsupportedFileOperation(); }
+int32_t SystemNative_MSync(void* address, uint64_t length, int32_t flags)
+{ (void)address; (void)length; (void)flags; return UnsupportedFileOperation(); }
+int32_t SystemNative_ChMod(const char* path, int32_t mode)
+{ (void)path; (void)mode; return UnsupportedFileOperation(); }
+int32_t SystemNative_FChMod(intptr_t fd, int32_t mode)
+{ (void)fd; (void)mode; return UnsupportedFileOperation(); }
+int32_t SystemNative_Link(const char* source, const char* target)
+{ (void)source; (void)target; return UnsupportedFileOperation(); }
+
+int32_t SystemNative_FcntlGetFD(intptr_t fd)
+{
+    return ValidDescriptor(fd) ? fcntl((int)fd, F_GETFD) : -1;
+}
+int32_t SystemNative_FcntlSetFD(intptr_t fd, int32_t flags)
+{
+    if (!ValidDescriptor(fd)) return -1;
+    return fcntl((int)fd, F_SETFD, (flags & PAL_O_CLOEXEC) ? FD_CLOEXEC : 0);
+}
+
+static int WaitForIo(intptr_t fd, short events)
+{
+    struct pollfd pfd = { .fd = (int)fd, .events = events };
+    int result;
+    do { result = poll(&pfd, 1, -1); } while (result < 0 && errno == EINTR);
+    return result;
+}
+int32_t SystemNative_ReadFromNonblocking(intptr_t fd, void* buffer, int32_t size)
+{
+    int32_t result;
+    do {
+        result = SystemNative_Read(fd, buffer, size);
+    } while (result < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && WaitForIo(fd, POLLIN) > 0);
+    return result;
+}
+int32_t SystemNative_WriteToNonblocking(intptr_t fd, const void* buffer, int32_t size)
+{
+    int32_t result;
+    do {
+        result = SystemNative_Write(fd, buffer, size);
+    } while (result < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && WaitForIo(fd, POLLOUT) > 0);
+    return result;
+}
+
+int32_t SystemNative_CopyFile(intptr_t sourceFd, intptr_t destinationFd, int64_t sourceLength)
+{
+    if (sourceLength < 0) { errno = EINVAL; return -1; }
+    uint8_t buffer[4096];
+    while (sourceLength > 0)
+    {
+        int32_t size = sourceLength < (int64_t)sizeof(buffer) ? (int32_t)sourceLength : (int32_t)sizeof(buffer);
+        int32_t count = SystemNative_Read(sourceFd, buffer, size);
+        if (count < 0) { if (errno == EINTR) continue; return -1; }
+        if (!count) break;
+        for (int32_t pos = 0; pos < count;)
+        {
+            int32_t written = SystemNative_Write(destinationFd, buffer + pos, count - pos);
+            if (written < 0) { if (errno == EINTR) continue; return -1; }
+            if (!written) { errno = EIO; return -1; }
+            pos += written;
+        }
+        sourceLength -= count;
+    }
+    return 0;
+}
+
+void SystemNative_SysLog(SysLogPriority priority, const char* message, const char* arg1)
+{
+    (void)priority;
+    const char* text = arg1 ? arg1 : message;
+    if (text) svcOutputDebugString(text, strlen(text));
 }
