@@ -1,0 +1,40 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0-libnx</TargetFramework>
+    <TargetPlatformIdentifier>libnx</TargetPlatformIdentifier>
+    <TargetPlatformVersion>4.12</TargetPlatformVersion>
+    <TargetPlatformSupported>true</TargetPlatformSupported>
+    <RuntimeIdentifier>linux-arm64</RuntimeIdentifier>
+    <RuntimeFrameworkVersion>11.0.1</RuntimeFrameworkVersion>
+    <UseNativeLibPrefix>false</UseNativeLibPrefix>
+    <PublishAot>true</PublishAot>
+    <UseAppHost>false</UseAppHost>
+    <SelfContained>true</SelfContained>
+    <DisableUnsupportedError>true</DisableUnsupportedError>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NativeDebugSymbols>false</NativeDebugSymbols>
+    <StripSymbols>false</StripSymbols>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <EventSourceSupport>false</EventSourceSupport>
+    <IlcResilient>false</IlcResilient>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <LibnxSdkRoot>$(MSBuildThisFileDirectory)../</LibnxSdkRoot>
+    <LibnxJitPath>$(LibnxSdkRoot)host/clrjit_universal_arm64_x64.dll</LibnxJitPath>
+    <LibnxLoopGcPolls>true</LibnxLoopGcPolls>
+    <LibnxDirectPInvokeList>$(LibnxSdkRoot)runtime/directpinvoke.txt</LibnxDirectPInvokeList>
+    <AfterMicrosoftNETSdkTargets>$(AfterMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)Publish.targets</AfterMicrosoftNETSdkTargets>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(LibnxWindEngine)' == 'true'">
+    <WindPublishRoot>$(LibnxSdkRoot)</WindPublishRoot>
+    <NativeLib>Static</NativeLib>
+    <IlcExportUnmanagedEntrypoints>true</IlcExportUnmanagedEntrypoints>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="libnx" />
+    <SdkSupportedTargetPlatformVersion Include="4.12" />
+    <Reference Include="Libnx" HintPath="$(LibnxSdkRoot)bindings/Libnx.dll" />
+    <DirectPInvoke Include="__Internal;System.IO.Compression.Native" />
+    <RuntimeHostConfigurationOption Include="System.GC.RegionRange" Value="536870912" />
+  </ItemGroup>
+</Project>

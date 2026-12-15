@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../../artifacts/libnx/sdk/Sdk/Sdk.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-libnx</TargetFramework>
+    <LibnxTitle>Libnx C#</LibnxTitle>
+    <LibnxAuthor>NativeAOT_libnx</LibnxAuthor>
+  </PropertyGroup>
+</Project>

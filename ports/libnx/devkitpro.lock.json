@@ -1,0 +1,38 @@
+[
+  {
+    "url": "https://wii.leseratte10.de/devkitPro/switch/deko3d-0.5.0-1-any.pkg.tar.zst",
+    "sha256": "d4281a573246c2e658c0a2619b78099d4016ad72d6210a1e13473a546e7f9ac3"
+  },
+  {
+    "url": "https://wii.leseratte10.de/devkitPro/devkitA64/r30%20%282026-06-10%29/devkita64-binutils-2.46.0-1-windows_x86_64.pkg.tar.zst",
+    "sha256": "c516a70a31521b61e18759669c6f5c6718796a6cbb0b3c1c023a2ac418f79988"
+  },
+  {
+    "url": "https://wii.leseratte10.de/devkitPro/devkitA64/r30%20%282026-06-10%29/devkita64-gcc-16.1.0-1-windows_x86_64.pkg.tar.zst",
+    "sha256": "4ccf7ee6f3d85248f3b58708e44aa3e9f777479ff90cd4409a95862752e85400"
+  },
+  {
+    "url": "https://wii.leseratte10.de/devkitPro/devkitA64/r29%20%282026-01%29/devkita64-newlib-4.6.0.20260123-4-any.pkg.tar.zst",
+    "sha256": "fc97ba1009a94b68f8714c3cc548ef697ca82687b72fe0c05a7ca3df81beb53e"
+  },
+  {
+    "url": "https://wii.leseratte10.de/devkitPro/libnx/libnx-4.12.0-1-any.pkg.tar.zst",
+    "sha256": "c6950bdf8e4b872ece492225368c03e633776329548a7494f91aa1e8f239cd8a"
+  },
+  {
+    "url": "https://wii.leseratte10.de/devkitPro/switch/switch-libdrm_nouveau-1.0.1-2-any.pkg.tar.xz",
+    "sha256": "c587c9c3114ad0b49e8b39c2f2c5238fc5c17bca1be1139996a10fce6c3026d8"
+  },
+  {
+    "url": "https://wii.leseratte10.de/devkitPro/switch/switch-mbedtls-2.28.10-1-any.pkg.tar.zst",
+    "sha256": "bf2b89236e280c5bfedab14826fc80566617a738034378c5917c40d7619143c9"
+  },
+  {
+    "url": "https://wii.leseratte10.de/devkitPro/switch/switch-mesa-20.1.0-5-any.pkg.tar.zst",
+    "sha256": "78328415d06bff75af07091243844ded5a63dc4d4520d2c708787b8d80ad386d"
+  },
+  {
+    "url": "https://wii.leseratte10.de/devkitPro/switch/switch-tools-1.13.1-1-windows_x86_64.pkg.tar.zst",
+    "sha256": "c9c5fc60e3dd2f82d7c6592611bd37cc610d150ef4fa75fe09ce329df998084d"
+  }
+]
