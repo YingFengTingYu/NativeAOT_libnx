@@ -141,7 +141,7 @@ Linux 使用同一个项目模板和 libnx 4.12.0 绑定，但需要 Linux 版 h
 LIBNX_BUILD_JOBS=4 ./ports/libnx/build-linux.sh
 ```
 
-不指定 `DEVKITPRO` 时，构建器下载并校验 [Linux 工具链锁定表](devkitpro.linux-x64.lock.json) 中的包。已有匹配版本的工具链可用 `DEVKITPRO=/path/to/devkitpro`。SDK 中的运行时和 x64 host JIT 从本仓库构建，不使用 Windows 二进制或未修改的上游 JIT。
+不指定 `DEVKITPRO` 时，构建器下载并校验 [Linux 工具链锁定表](devkitpro.linux-x64.lock.json) 中的包。已有匹配版本的工具链可用 `DEVKITPRO=/path/to/devkitpro`。SDK 中的运行时和 x64 host JIT 从本仓库构建，不使用 Windows 二进制或未修改的上游 JIT。托管依赖默认从 NuGet.org 还原；离线构建可以把 `RestoreSources` 指向包含 .NET 11.0.1 编译及运行时包的本地 feed。
 
 Linux 包为 `artifacts/libnx/NativeAOT.Libnx.Workload.linux-x64.zip`。在有 .NET SDK 11.0.1xx、PowerShell 7、Python 3、curl、GNU tar 和 zstd 的 Linux x64 主机解压后：
 
@@ -154,6 +154,12 @@ dotnet publish MyGame -c Release -o out
 ```
 
 如果解压工具没保留脚本执行位，用 `bash ./install-workload-linux.sh ...`。安装目录必须为空；卸载只需删除独立 CLI 目录。可复用已下载且通过校验的 devkitPro 包；安装时解包原始 tar 文件，以保留 Linux 的执行位及符号链接。生成的 `out/MyGame.nro` 与 Windows 使用同一套 guest ABI。Linux NSP、模拟器与真机运行不属于此处的发布验证。
+
+已在 Debian 13 x64、.NET SDK 11.0.101 验证 ABI、ARM64 符号链接、Hello 发布和独立安装。以下冒烟测试需 `unzip`；它从带空格的独立目录新建项目，发布并核对 NRO 和 RomFS：
+
+```bash
+./ports/libnx/tests/check-linux-workload.sh artifacts/libnx/NativeAOT.Libnx.Workload.linux-x64.zip
+```
 
 ## 模拟器验证
 

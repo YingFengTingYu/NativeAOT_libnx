@@ -12,6 +12,8 @@ fi
 DEVKITPRO="$(cd -- "$DEVKITPRO" && pwd)"
 export DEVKITPRO DEVKITA64="$DEVKITPRO/devkitA64"
 export LIBNX_BUILD_JOBS=${LIBNX_BUILD_JOBS:-4}
+# These SDK projects use released .NET packs rather than runtime-internal Azure feeds.
+export RestoreSources="${RestoreSources:-https://api.nuget.org/v3/index.json}"
 bash "$here/build-runtime.sh"
 bash "$here/generate-interop-list.sh"
 jit="$root/artifacts/obj/libnx/jit"
