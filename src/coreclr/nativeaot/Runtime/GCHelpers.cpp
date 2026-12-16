@@ -50,11 +50,10 @@ bool RhWaitForFinalizerThreadStart();
 // Returns true on success or false if a subsystem failed to initialize.
 bool InitializeGC()
 {
+#ifndef TARGET_LIBNX
     // Give some headstart to the finalizer thread by launching it early.
     if (!RhInitializeFinalization())
         return false;
-#ifdef TARGET_LIBNX
-    PalPrintFatalError("[AOTINIT] finalizer created\n");
 #endif
 
     // Initialize the special MethodTable used to mark free list entries in the GC heap.
@@ -98,6 +97,13 @@ bool InitializeGC()
         return false;
 #ifdef TARGET_LIBNX
     PalPrintFatalError("[AOTINIT] GC handles initialized\n");
+
+    // On Horizon, libnx maps both the GC heap and thread stacks into the
+    // stack region. Reserve the contiguous heap before a randomly placed
+    // finalizer stack can fragment that range. No managed code runs yet.
+    if (!RhInitializeFinalization())
+        return false;
+    PalPrintFatalError("[AOTINIT] finalizer created\n");
 #endif
 
 #ifdef TARGET_WINDOWS
