@@ -7,7 +7,7 @@
     }
   },
   "packs": {
-    "NativeAOT.Libnx.Sdk": { "kind": "sdk", "version": "11.0.1-preview.2" },
-    "NativeAOT.Libnx.Templates": { "kind": "template", "version": "11.0.1-preview.2" }
+    "NativeAOT.Libnx.Sdk": { "kind": "sdk", "version": "11.0.1-preview.3" },
+    "NativeAOT.Libnx.Templates": { "kind": "template", "version": "11.0.1-preview.3" }
   }
 }

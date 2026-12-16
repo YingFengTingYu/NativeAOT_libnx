@@ -8,7 +8,7 @@
 
 需要 Windows x64、PowerShell 7 和 .NET SDK 11.0.1xx x64。本文验证使用 11.0.101。首次还原需要 NuGet.org 或已有对应 .NET 11.0.1 包的缓存。本地开发包由下文的构建脚本生成，包含绑定、运行时、Windows 代码生成器和锁定版本的 devkitPro 工具链。
 
-从 [GitHub Releases](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.2) 下载 `NativeAOT.Libnx.Workload.win-x64.zip` 和同名 `.sha256` 文件，在 PowerShell 7 执行以下命令。首次安装会下载并校验固定版本的 devkitPro 工具，需支持 zstd 的 tar.exe。无需 Docker 或运行时源码。安装目录须为空，建议使用较短且无空格的路径。
+从 [GitHub Releases](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.3) 下载 `NativeAOT.Libnx.Workload.win-x64.zip` 和同名 `.sha256` 文件，在 PowerShell 7 执行以下命令。首次安装会下载并校验固定版本的 devkitPro 工具，需支持 zstd 的 tar.exe。无需 Docker 或运行时源码。安装目录须为空，建议使用较短且无空格的路径。
 
 ```powershell
 $zip = './NativeAOT.Libnx.Workload.win-x64.zip'
@@ -47,11 +47,28 @@ dotnet publish
 | `LibnxFormat` | 默认 `Nro`，也支持选择 `Nsp` 打包路径 |
 | `LibnxIcon` | 可选 JPEG 图标路径 |
 | `LibnxRomFs` | 默认嵌入项目下存在的 `romfs` 目录 |
+| `LibnxGcRegionSizeMiB` | 默认 512，设置 `System.GC.RegionRange`，即整个 GC 堆保留的虚拟地址范围（MiB） |
+| `LibnxGcHeapHardLimitMiB` | 可选，设置 `System.GC.HeapHardLimit`，限制 GC 堆及其记账结构的提交量（MiB），不能超过地址范围 |
 | `LibnxWindEngine` | 仅供旧版 WindEngine C 宿主兼容。新项目使用普通 C# Main，保持此项为空 |
 | `WindSwitchApplicationId`、`WindSwitchUserSaveBytes`、`WindSwitchUserSaveJournalBytes` | NSP 的应用 ID、存档和日志容量。容量为 16 KiB 的正整数倍 |
 | `WindSwitchNspPacker`、`WindSwitchKeysPath` | 可选 NSP 路径所需的本机 hacBrewPack 和自有密钥文件。密钥保留在资源目录和版本控制之外 |
 
 NRO 可直接构建，不需要密钥。当前验证覆盖 NRO。NSP 仅做参数和本地依赖检查，尚未验证生成、安装或启动。真机测试待进行。
+
+### 调整托管堆
+
+可以在应用的 `.csproj` 中分别设置这两项，或在发布时用同名 `-p:` 参数覆盖。数值使用十进制正整数，发布后生效。
+
+```xml
+<PropertyGroup>
+  <LibnxGcRegionSizeMiB>1024</LibnxGcRegionSizeMiB>
+  <LibnxGcHeapHardLimitMiB>768</LibnxGcHeapHardLimitMiB>
+</PropertyGroup>
+```
+
+上例为 GC 保留 1 GiB 虚拟地址，按需提交，最多提交 768 MiB。无需提前分配 1 GiB 物理内存。省略第二项时由运行时决定提交上限。GC 配额不涵盖图形资源、其他原生分配、线程栈和系统开销。地址范围还受系统连续虚拟地址空间限制。请根据目标设备可用内存和实际峰值留出余量。
+
+[托管堆测试](tests/ManagedHeap)在每轮写入并校验 80 个 8 MiB 数组，回收后重复一次。在 Eden 上已验证上述配置通过，覆盖为 384 MiB 的测试程序在达到限制后捕获了 `OutOfMemoryException`。
 
 ## 绑定范围和 ABI
 
@@ -84,10 +101,14 @@ NRO 可直接构建，不需要密钥。当前验证覆盖 NRO。NSP 仅做参�
 
 ## 模拟器验证
 
-下例使用本机 Eden CLI 0.2.1，测试脚本创建独立便携配置，选择 Vulkan，并按顺序检查客体日志。它只结束本次启动的进程。模拟器不随 SDK 分发。
+下例使用本机 Eden CLI 0.2.1，测试脚本创建独立便携配置，使用 GCC 编译的 Eden 宿主并选择 Vulkan 渲染器，按顺序检查客体日志。GCC 在此指模拟器的构建版本，游戏 NRO 的渲染后端单独选择。它只结束本次启动的进程。模拟器不随 SDK 分发。
 
 ```powershell
 ./ports/libnx/tests/run-eden.ps1 -EdenCli D:/Eden/eden-cli.exe -Nro ./artifacts/libnx/hello/Hello.nro
+dotnet publish ./ports/libnx/tests/ManagedHeap -c Release -o ./artifacts/libnx/heap
+./ports/libnx/tests/run-eden.ps1 -EdenCli D:/Eden/eden-cli.exe -Nro ./artifacts/libnx/heap/ManagedHeap.nro -Expect @('[libnx] managed heap limit 805306368', '[libnx] managed heap pass 2')
+dotnet publish ./ports/libnx/tests/ManagedHeap -c Release -p:LibnxGcHeapHardLimitMiB=384 -o ./artifacts/libnx/limited
+./ports/libnx/tests/run-eden.ps1 -EdenCli D:/Eden/eden-cli.exe -Nro ./artifacts/libnx/limited/ManagedHeap.nro -Expect @('[libnx] managed heap limit 402653184', '[libnx] expected limit reached')
 ```
 
 已在 Eden 中验证 C# 入口和双人赛车回放。游戏客体使用 OpenGL 4.3 和已有的精灵光照采样路径。启用离屏特效时 Eden 0.2.1 在片头后退出。即使回放正常完成，Eden 也可能报告 Maxwell 着色器解码告警。该现象不能用于判定真实硬件上的 Deko3D 行为。

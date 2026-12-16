@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
   <metadata>
     <id>NativeAOT.Libnx.Sdk</id>
-    <version>11.0.1-preview.2</version>
+    <version>11.0.1-preview.3</version>
     <authors>NativeAOT_libnx contributors</authors>
     <description>Windows x64 MSBuild SDK for .NET 11 NativeAOT and libnx 4.12.0.</description>
     <repository type="git" url="https://github.com/YingFengTingYu/NativeAOT_libnx" />
