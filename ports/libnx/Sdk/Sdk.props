@@ -21,7 +21,10 @@
     <IlcResilient>false</IlcResilient>
     <InvariantGlobalization>true</InvariantGlobalization>
     <LibnxSdkRoot>$(MSBuildThisFileDirectory)../</LibnxSdkRoot>
-    <LibnxJitPath>$(LibnxSdkRoot)host/clrjit_universal_arm64_x64.dll</LibnxJitPath>
+    <LibnxJitPath Condition="'$(LibnxJitPath)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">$(LibnxSdkRoot)host/clrjit_universal_arm64_x64.dll</LibnxJitPath>
+    <LibnxJitPath Condition="'$(LibnxJitPath)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">$(LibnxSdkRoot)host/libclrjit_universal_arm64_x64.so</LibnxJitPath>
+    <LibnxPowerShell Condition="$([MSBuild]::IsOSPlatform('Windows'))">powershell.exe -NoProfile -ExecutionPolicy Bypass</LibnxPowerShell>
+    <LibnxPowerShell Condition="$([MSBuild]::IsOSPlatform('Linux'))">pwsh -NoProfile</LibnxPowerShell>
     <LibnxLoopGcPolls>true</LibnxLoopGcPolls>
     <LibnxDirectPInvokeList>$(LibnxSdkRoot)runtime/directpinvoke.txt</LibnxDirectPInvokeList>
     <AfterMicrosoftNETSdkTargets>$(AfterMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)Publish.targets</AfterMicrosoftNETSdkTargets>

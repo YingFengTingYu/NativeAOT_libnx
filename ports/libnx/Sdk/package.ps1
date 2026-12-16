@@ -6,6 +6,7 @@ param(
     [ValidateSet('Nro', 'Nsp')][string]$Format = 'Nro', [string]$KeysPath, [string]$NspPacker
 )
 $ErrorActionPreference = 'Stop'
+$exe = if ([IO.Path]::DirectorySeparatorChar -eq '\') { '.exe' } else { '' }
 if (!$Author) { $Author = 'NativeAOT' }
 if (!$Version) { $Version = '1.0.0' }
 if ($Platform -and !$Assets) { throw 'WindEngine requires game assets' }
@@ -22,7 +23,7 @@ if ($Format -eq 'Nsp') {
     if ($KeysPath.StartsWith($assetPrefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Keep prod.keys outside the game RomFS directory.'
     }
-    if (!$NspPacker) { $NspPacker = 'hacbrewpack.exe' }
+    if (!$NspPacker) { $NspPacker = "hacbrewpack$exe" }
     $command = Get-Command $NspPacker -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (!$command) { throw 'Install hacBrewPack or set WindSwitchNspPacker.' }
     $NspPacker = $command.Source
@@ -49,7 +50,7 @@ $outputPath = [IO.Path]::GetFullPath($Output)
 $work = Join-Path (Split-Path $outputPath) 'libnx'
 New-Item -ItemType Directory -Force $work | Out-Null
 if ($Format -eq 'Nsp') {
-    foreach ($tool in @('elf2nso.exe', 'npdmtool.exe')) {
+    foreach ($tool in @("elf2nso$exe", "npdmtool$exe")) {
         if (!(Test-Path -LiteralPath "$kit/tools/bin/$tool" -PathType Leaf)) {
             throw "The Switch publishing SDK does not include $tool."
         }
@@ -65,16 +66,16 @@ if ($ApplicationId) {
     $flags += "-DWIND_SWITCH_APPLICATION_ID=0x${ApplicationId}ULL"
 }
 $bridge = Join-Path $work 'libnx-inline.o'
-Invoke-Tool "$gcc-gcc.exe" ($flags + @('-c', "$runtime/inline.c", '-o', $bridge))
+Invoke-Tool "$gcc-gcc$exe" ($flags + @('-c', "$runtime/inline.c", '-o', $bridge))
 if ($Platform) {
     $objects = foreach ($source in @("$Platform/main.c", "$Platform/audio.c", "$Platform/input.c", "$Platform/platform.c",
             "$Platform/https.c", "$Platform/tls_verify.c", "$Deko/Native/deko3d.c")) {
         $obj = Join-Path $work (([IO.Path]::GetFileNameWithoutExtension($source)) + '.o')
-        Invoke-Tool "$gcc-gcc.exe" ($flags + @('-c', $source, '-o', $obj))
+        Invoke-Tool "$gcc-gcc$exe" ($flags + @('-c', $source, '-o', $obj))
         $obj
     }
     $caObject = Join-Path $work 'ca-bundle.o'
-    Invoke-Tool "$gcc-gcc.exe" @('-c', "$Platform/ca-bundle.S", '-Xassembler', '-I', '-Xassembler', $Platform, '-o', $caObject)
+    Invoke-Tool "$gcc-gcc$exe" @('-c', "$Platform/ca-bundle.S", '-Xassembler', '-I', '-Xassembler', $Platform, '-o', $caObject)
     $objects += $caObject
     $bootstrap = @('-Wl,--whole-archive', "$runtime/lib/libbootstrapperdll.a", '-Wl,--no-whole-archive')
 } else {
@@ -86,11 +87,11 @@ $archives = @('libRuntime.WorkstationGC.a', 'libRuntime.VxsortDisabled.a', 'liba
 $link = $flags + @("-specs=$kit/libnx/switch.specs") + $objects + @($Object, $bridge) + $bootstrap + @('-Wl,--start-group') + @($archives | ForEach-Object { "$runtime/lib/$_" }) +
     @("-L$kit/libnx/lib", "-L$kit/portlibs/switch/lib", '-lmbedx509', '-lmbedcrypto', '-ldeko3d', '-lEGL', '-ldrm_nouveau', '-lglapi', '-lstdc++',
     '-lnx', '-lm', '-Wl,--end-group', '-Wl,--eh-frame-hdr', "-Wl,-T,$runtime/linker-aot.ld", '-o', "$work/application.elf")
-Invoke-Tool "$gcc-g++.exe" $link
+Invoke-Tool "$gcc-g++$exe" $link
 $nacp = "$work/application.nacp"
 $metadata = @('--create', $Title, $Author, $Version, $nacp)
 if ($ApplicationId) { $metadata += "--titleid=$ApplicationId" }
-Invoke-Tool "$kit/tools/bin/nacptool.exe" $metadata
+Invoke-Tool "$kit/tools/bin/nacptool$exe" $metadata
 if ($ApplicationId) {
     $data = [IO.File]::ReadAllBytes($nacp)
     if ($data.Length -ne 0x4000) { throw 'Unexpected NACP length.' }
@@ -104,7 +105,7 @@ if ($Format -eq 'Nro') {
     $arguments = @("$work/application.elf", "$work/application.nro", "--nacp=$nacp")
     if ($Assets) { $arguments += "--romfsdir=$Assets" }
     if ($Icon) { $arguments += "--icon=$Icon" }
-    Invoke-Tool "$kit/tools/bin/elf2nro.exe" $arguments
+    Invoke-Tool "$kit/tools/bin/elf2nro$exe" $arguments
     & "$PSScriptRoot/Align-RomFs.ps1" -Nro "$work/application.nro"
     Copy-Item -LiteralPath "$work/application.nro" -Destination $outputPath -Force
     return
@@ -117,10 +118,10 @@ try {
         New-Item -ItemType Directory -Path (Join-Path $stage $dir) | Out-Null
     }
     $titleId = $ApplicationId.ToLowerInvariant()
-    Invoke-Tool "$kit/tools/bin/elf2nso.exe" @("$work/application.elf", "$stage/exefs/main")
+    Invoke-Tool "$kit/tools/bin/elf2nso$exe" @("$work/application.elf", "$stage/exefs/main")
     $program = [IO.File]::ReadAllText("$PSScriptRoot/nsp-program.json").Replace('@TITLE_ID@', $titleId)
     [IO.File]::WriteAllText("$stage/program.json", $program, [Text.UTF8Encoding]::new($false))
-    Invoke-Tool "$kit/tools/bin/npdmtool.exe" @("$stage/program.json", "$stage/exefs/main.npdm")
+    Invoke-Tool "$kit/tools/bin/npdmtool$exe" @("$stage/program.json", "$stage/exefs/main.npdm")
     Copy-Item -LiteralPath $nacp -Destination "$stage/control/control.nacp"
     if ($Icon) { Copy-Item -LiteralPath $Icon -Destination "$stage/control/icon_AmericanEnglish.dat" }
 

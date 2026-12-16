@@ -12,6 +12,7 @@ if ($symbols.Count -ne $entries.Count -or $entries.Count -ne 4009) { throw 'Unex
 $accessors = @('dotnet_libnx_addr_g_bsdResult','dotnet_libnx_addr_g_bsdErrno','dotnet_libnx_addr___nxlink_host')
 ($symbols + $accessors) | ForEach-Object { "-Wl,--require-defined=$_" } | Set-Content "$out/required.rsp" -Encoding ascii
 'int main(void) { return 0; }' | Set-Content "$out/main.c" -Encoding ascii
-& "$kit/devkitA64/bin/aarch64-none-elf-gcc.exe" "-specs=$kit/libnx/switch.specs" -march=armv8-a+crc+crypto -mtp=soft -O2 -fPIE -ffunction-sections -fdata-sections -D__SWITCH__ "-I$kit/libnx/include" "$root/native/inline.c" "$out/main.c" "@$out/required.rsp" "-L$kit/libnx/lib" -lnx -lm -o "$out/api.elf"
+$exe = if ([IO.Path]::DirectorySeparatorChar -eq '\') { '.exe' } else { '' }
+& "$kit/devkitA64/bin/aarch64-none-elf-gcc$exe" "-specs=$kit/libnx/switch.specs" -march=armv8-a+crc+crypto -mtp=soft -O2 -fPIE -ffunction-sections -fdata-sections -D__SWITCH__ "-I$kit/libnx/include" "$root/native/inline.c" "$out/main.c" "@$out/required.rsp" "-L$kit/libnx/lib" -lnx -lm -o "$out/api.elf"
 if ($LASTEXITCODE) { throw 'Unable to link the libnx API' }
 Write-Host "$($symbols.Count) ARM64 functions and $($accessors.Count) data accessors linked"

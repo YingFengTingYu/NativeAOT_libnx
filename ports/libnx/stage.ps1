@@ -1,10 +1,15 @@
 param(
     [string]$Source = (Resolve-Path "$PSScriptRoot/../..").Path,
     [string]$DevkitPro = $env:DEVKITPRO,
-    [string]$Jit = "$Source/artifacts/obj/libnx/jit/jit/clrjit_universal_arm64_x64.dll",
-    [string]$Destination = "$PSScriptRoot/../../artifacts/libnx/sdk"
+    [string]$Jit,
+    [string]$Destination = "$PSScriptRoot/../../artifacts/libnx/sdk",
+    [switch]$LinkDevkitPro
 )
 $ErrorActionPreference = 'Stop'
+if (!$Jit) {
+    $jitName = if ($IsLinux) { 'libclrjit_universal_arm64_x64.so' } else { 'clrjit_universal_arm64_x64.dll' }
+    $Jit = "$Source/artifacts/obj/libnx/jit/jit/$jitName"
+}
 dotnet build "$PSScriptRoot/Libnx" -c Release
 if ($LASTEXITCODE) { throw 'Binding build failed' }
 foreach ($dir in 'Sdk','bindings','runtime/lib','host','licenses') {
@@ -23,7 +28,16 @@ foreach ($name in 'Runtime.WorkstationGC','Runtime.VxsortDisabled','bootstrapper
 }
 Copy-Item "$native/nativeaot/Bootstrap/base/CMakeFiles/bootstrapper.dir/__/main.cpp.obj" "$Destination/runtime/lib/bootstrapper.o" -Force
 Copy-Item "$PSScriptRoot/LICENSE.libnx.md","$PSScriptRoot/devkitpro.lock.json","$Source/LICENSE.TXT","$Source/THIRD-PARTY-NOTICES.TXT" "$Destination/licenses" -Force
-if ($DevkitPro) {
+if ($DevkitPro -and $LinkDevkitPro) {
+    $link = "$Destination/devkitpro"
+    $resolved = (Resolve-Path -LiteralPath $DevkitPro).Path
+    $current = Get-Item -LiteralPath $link -ErrorAction SilentlyContinue
+    if (!$current) {
+        New-Item -ItemType SymbolicLink -Path $link -Target $resolved | Out-Null
+    } elseif ($current.LinkType -ne 'SymbolicLink' -or $current.Target -ne $resolved) {
+        throw "Remove the previous toolchain staging path first: $link"
+    }
+} elseif ($DevkitPro) {
     foreach ($dir in 'devkitA64','libnx','portlibs','tools','licenses') {
         New-Item -ItemType Directory -Force "$Destination/devkitpro/$dir" | Out-Null
         Copy-Item "$DevkitPro/$dir/*" "$Destination/devkitpro/$dir" -Recurse -Force

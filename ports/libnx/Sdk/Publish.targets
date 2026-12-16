@@ -32,7 +32,8 @@
   </Target>
   <Target Name="SetupOSSpecificProps" DependsOnTargets="$(IlcDynamicBuildPropertyDependencies)">
     <Error Condition="'$(TargetFramework)' != 'net11.0-libnx' Or '$(RuntimeIdentifier)' != 'linux-arm64' Or '$(RuntimeFrameworkVersion)' != '11.0.1'" Text="Use net11.0-libnx and the matching .NET 11.0.1 ARM64 compiler pack." />
-    <Error Condition="'$(OS)' != 'Windows_NT' Or '$(NETCoreSdkPortableRuntimeIdentifier)' != 'win-x64'" Text="This libnx SDK requires Windows x64." />
+    <Error Condition="'$(NETCoreSdkPortableRuntimeIdentifier)' != 'win-x64' And '$(NETCoreSdkPortableRuntimeIdentifier)' != 'linux-x64'" Text="This libnx SDK requires Windows or Linux x64." />
+    <Error Condition="'$(LibnxPowerShell)' == '' Or !Exists('$(LibnxJitPath)')" Text="Install the libnx workload built for this host." />
     <Error Condition="'$(LibnxWindEngine)' == 'true' And (!Exists('$(WindSwitchNativeRoot)main.c') Or !Exists('$(WindDeko3dNativeRoot)Native/deko3d.c'))" Text="WindEngine.Platforms.Switch is required for LibnxWindEngine." />
   </Target>
   <Target Name="LinkNative" DependsOnTargets="$(LinkNativeDependsOn)">
@@ -42,6 +43,6 @@
       <_LibnxDeko Condition="'$(LibnxWindEngine)' == 'true'">$(WindDeko3dNativeRoot).</_LibnxDeko>
       <LibnxIcon Condition="'$(LibnxIcon)' == ''">$(WindSwitchIcon)</LibnxIcon>
     </PropertyGroup>
-    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)package.ps1&quot; -Object &quot;$(NativeObject)&quot; -Output &quot;$(NativeBinary)&quot; -Assets &quot;$(LibnxRomFs)&quot; -Platform &quot;$(_LibnxPlatform)&quot; -Deko &quot;$(_LibnxDeko)&quot; -Title &quot;$(LibnxTitle)&quot; -Author &quot;$(LibnxAuthor)&quot; -Version &quot;$(LibnxVersion)&quot; -Icon &quot;$(LibnxIcon)&quot; -Format &quot;$(LibnxFormat)&quot; -ApplicationId &quot;$(WindSwitchApplicationId)&quot; -SaveSize &quot;$(WindSwitchUserSaveBytes)&quot; -JournalSize &quot;$(WindSwitchUserSaveJournalBytes)&quot; -KeysPath &quot;$(WindSwitchKeysPath)&quot; -NspPacker &quot;$(WindSwitchNspPacker)&quot;" />
+    <Exec Command="$(LibnxPowerShell) -File &quot;$(MSBuildThisFileDirectory)package.ps1&quot; -Object &quot;$(NativeObject)&quot; -Output &quot;$(NativeBinary)&quot; -Assets &quot;$(LibnxRomFs)&quot; -Platform &quot;$(_LibnxPlatform)&quot; -Deko &quot;$(_LibnxDeko)&quot; -Title &quot;$(LibnxTitle)&quot; -Author &quot;$(LibnxAuthor)&quot; -Version &quot;$(LibnxVersion)&quot; -Icon &quot;$(LibnxIcon)&quot; -Format &quot;$(LibnxFormat)&quot; -ApplicationId &quot;$(WindSwitchApplicationId)&quot; -SaveSize &quot;$(WindSwitchUserSaveBytes)&quot; -JournalSize &quot;$(WindSwitchUserSaveJournalBytes)&quot; -KeysPath &quot;$(WindSwitchKeysPath)&quot; -NspPacker &quot;$(WindSwitchNspPacker)&quot;" />
   </Target>
 </Project>

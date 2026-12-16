@@ -2,7 +2,7 @@
   "version": "11.0.1",
   "workloads": {
     "libnx": {
-      "description": "NativeAOT for Nintendo Switch homebrew (libnx, Windows x64)",
+      "description": "NativeAOT for Nintendo Switch homebrew (libnx)",
       "packs": [ "NativeAOT.Libnx.Sdk", "NativeAOT.Libnx.Templates" ]
     }
   },

@@ -1,6 +1,6 @@
 # .NET 11 NativeAOT for libnx
 
-在 Windows x64 上用 C# 开发 Switch 自制程序。安装本地工作负载后，项目使用标准的 `Microsoft.NET.Sdk`，目标框架为 `net11.0-libnx`。模板自带控制台、手柄和退出示例。客户端无需引用本仓库、编写 C 代码或声明 P/Invoke。
+在 Windows x64 或 Linux x64 上用 C# 开发 Switch 自制程序。安装本地工作负载后，项目使用标准的 `Microsoft.NET.Sdk`，目标框架为 `net11.0-libnx`。模板自带控制台、手柄和退出示例。客户端无需引用本仓库、编写 C 代码或声明 P/Invoke。
 
 本项目是社区移植，基于 [dotnet/runtime release/11.0](https://github.com/dotnet/runtime/commit/81b3306e17ccc2f3f29c7ffa492fa03a46fca299)。原账号在同一 fork 网络里已有 [NativeAOT_libnx_old](https://github.com/YingFengTingYu/NativeAOT_libnx_old)，这里通过 Git 导入上游完整提交历史并迁移旧版 PAL。GitHub 将本仓库显示为独立仓库。
 
@@ -130,6 +130,30 @@ NRO 可直接构建，不需要密钥。当前验证覆盖 NRO。NSP 仅做参�
 * `artifacts/libnx/hello/Hello.nro` 用于验证显式导入。
 
 更新 libnx 时，安装 Python 3.10+ 及 `libclang==18.1.1`，将 `CLANG_INCLUDE` 指向 Clang 内建头文件目录，将 `DEVKITPRO` 指向 devkitPro 根目录。运行 `python ports/libnx/generate.py` 后核对清单、类型和内联桥的变更，并重新执行链接和 ABI 测试。
+
+## Linux x64 预览
+
+Linux 使用同一个项目模板和 libnx 4.12.0 绑定，但需要 Linux 版 host JIT 和 devkitPro。不能把 Windows 的 ZIP 安装到 Linux。当前 Linux 路径只提供独立 CLI 安装，不改发行版或系统 .NET 的 workload，不需要 Docker。
+
+构建工作负载需要 Linux x64、.NET SDK 11.0.1xx（与 Windows 一样）、PowerShell 7（`pwsh`，用于共用的链接和打包脚本）、GCC/G++、CMake、Ninja、Python 3、curl、GNU tar、zstd。建议从仓库根目录操作：
+
+```bash
+LIBNX_BUILD_JOBS=4 ./ports/libnx/build-linux.sh
+```
+
+不指定 `DEVKITPRO` 时，构建器下载并校验 [Linux 工具链锁定表](devkitpro.linux-x64.lock.json) 中的包。已有匹配版本的工具链可用 `DEVKITPRO=/path/to/devkitpro`。SDK 中的运行时和 x64 host JIT 从本仓库构建，不使用 Windows 二进制或未修改的上游 JIT。
+
+Linux 包为 `artifacts/libnx/NativeAOT.Libnx.Workload.linux-x64.zip`。在有 .NET SDK 11.0.1xx、PowerShell 7、Python 3、curl、GNU tar 和 zstd 的 Linux x64 主机解压后：
+
+```bash
+./install-workload-linux.sh "$HOME/libnx-dotnet" "$HOME/.cache/libnx-devkitpro"
+source "$HOME/libnx-dotnet/activate.sh"
+dotnet workload list
+dotnet new libnx -o MyGame
+dotnet publish MyGame -c Release -o out
+```
+
+如果解压工具没保留脚本执行位，用 `bash ./install-workload-linux.sh ...`。安装目录必须为空；卸载只需删除独立 CLI 目录。可复用已下载且通过校验的 devkitPro 包；安装时解包原始 tar 文件，以保留 Linux 的执行位及符号链接。生成的 `out/MyGame.nro` 与 Windows 使用同一套 guest ABI。Linux NSP、模拟器与真机运行不属于此处的发布验证。
 
 ## 模拟器验证
 

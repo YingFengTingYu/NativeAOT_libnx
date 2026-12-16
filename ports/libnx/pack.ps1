@@ -1,7 +1,11 @@
 # Local kits include the toolchain. GitHub releases fetch pinned devkitPro packages at installation.
 param([string]$Root = "$PSScriptRoot/../../artifacts/libnx", [switch]$ForRelease)
 $ErrorActionPreference = 'Stop'
-foreach ($required in 'devkitpro/devkitA64/bin/aarch64-none-elf-gcc.exe','runtime/lib/bootstrapper.o','bindings/Libnx.dll','host/clrjit_universal_arm64_x64.dll') {
+if ($IsLinux -and $ForRelease) { throw 'Linux release download scripts are not implemented; build a local Linux kit.' }
+$hostRid = if ($IsLinux) { 'linux-x64' } else { 'win-x64' }
+$gcc = if ($IsLinux) { 'aarch64-none-elf-gcc' } else { 'aarch64-none-elf-gcc.exe' }
+$jit = if ($IsLinux) { 'libclrjit_universal_arm64_x64.so' } else { 'clrjit_universal_arm64_x64.dll' }
+foreach ($required in "devkitpro/devkitA64/bin/$gcc",'runtime/lib/bootstrapper.o','bindings/Libnx.dll',"host/$jit") {
     if (!(Test-Path -LiteralPath "$Root/sdk/$required" -PathType Leaf)) { throw "Missing SDK component $required" }
 }
 $Root = (Resolve-Path -LiteralPath $Root).Path
@@ -14,7 +18,7 @@ if ($LASTEXITCODE) { throw 'Template packaging failed' }
 $files = $package.DocumentElement.LastChild
 $base = (Resolve-Path "$Root/sdk").Path
 foreach ($folder in 'Sdk','bindings','devkitpro','host','licenses','runtime') {
-    if ($ForRelease -and $folder -eq 'devkitpro') { continue }
+    if (($ForRelease -or $IsLinux) -and $folder -eq 'devkitpro') { continue }
     foreach ($file in (Get-ChildItem -LiteralPath "$base/$folder" -File -Recurse)) {
         $item = $package.CreateElement('file', $files.NamespaceURI)
         $relative = [IO.Path]::GetRelativePath($base, $file.FullName)
@@ -30,12 +34,13 @@ if ($LASTEXITCODE) { throw 'SDK packaging failed' }
 
 # Bundle just the workload and installer. The target machine supplies its own .NET SDK.
 $manifest = Get-Content "$PSScriptRoot/workload/WorkloadManifest.json" -Raw | ConvertFrom-Json
-$archive = Join-Path $output "NativeAOT.Libnx.Workload.win-x64.zip"
+$archive = Join-Path $output "NativeAOT.Libnx.Workload.$hostRid.zip"
 $stream = [IO.File]::Open($archive, [IO.FileMode]::Create)
 try {
     $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
     try {
         $scripts = @('install-workload.ps1','install-libnx.ps1','workload/WorkloadManifest.json','workload/WorkloadManifest.targets')
+        if ($IsLinux) { $scripts = @('install-workload-linux.sh','install-toolchain-linux.sh','devkitpro.linux-x64.lock.json','workload/WorkloadManifest.json','workload/WorkloadManifest.targets') }
         if ($ForRelease) { $scripts += @('install-toolchain.ps1','devkitpro.lock.json') }
         foreach ($name in $scripts) {
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$PSScriptRoot/$name", $name)
