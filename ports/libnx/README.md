@@ -8,10 +8,12 @@
 
 需要 Windows x64、PowerShell 7 和 .NET SDK 11.0.1xx x64。本文验证使用 11.0.101。首次还原需要 NuGet.org 或已有对应 .NET 11.0.1 包的缓存。本地开发包由下文的构建脚本生成，包含绑定、运行时、Windows 代码生成器和锁定版本的 devkitPro 工具链。
 
-将 `NativeAOT.Libnx.Workload.win-x64.zip` 放到当前目录，在 PowerShell 7 执行以下命令。安装目录须为空，建议使用较短且无空格的路径。
+从 [GitHub Releases](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.2) 下载 `NativeAOT.Libnx.Workload.win-x64.zip` 和同名 `.sha256` 文件，在 PowerShell 7 执行以下命令。首次安装会下载并校验固定版本的 devkitPro 工具，需支持 zstd 的 tar.exe。无需 Docker 或运行时源码。安装目录须为空，建议使用较短且无空格的路径。
 
 ```powershell
-Expand-Archive ./NativeAOT.Libnx.Workload.win-x64.zip -DestinationPath ./libnx-kit
+$zip = './NativeAOT.Libnx.Workload.win-x64.zip'
+if ((Get-FileHash $zip).Hash -ne ((Get-Content "$zip.sha256" -Raw) -split '\s+')[0]) { throw 'SHA-256 mismatch' }
+Expand-Archive $zip -DestinationPath ./libnx-kit
 ./libnx-kit/install-workload.ps1 -Root D:/libnx/dotnet
 . D:/libnx/dotnet/activate.ps1
 dotnet workload list
@@ -22,7 +24,7 @@ dotnet publish
 
 产物位于 `bin/Release/net11.0-libnx/linux-arm64/publish/MyGame.nro`。也可用 `dotnet publish -c Release -o out`。NRO 内嵌图标、元数据和可选的 RomFS，只需复制 NRO。应用在控制台显示消息，按手柄 + 退出。
 
-安装脚本将 .NET CLI 复制到专用目录，在该目录注册 [workload manifest](workload/WorkloadManifest.json)，再从本地源执行 `dotnet workload install libnx --skip-manifest-update`。它不写入系统 SDK，激活脚本只改变当前 PowerShell 进程的环境。新窗口先运行 `. D:/libnx/dotnet/activate.ps1`。可通过 `(Get-Command dotnet).Source` 确认当前 CLI。
+安装脚本将 .NET CLI 复制到专用目录，在该目录注册 [workload manifest](workload/WorkloadManifest.json)，再从本地源执行 `dotnet workload install libnx --skip-manifest-update`。它不写入系统 SDK，激活脚本只改变当前 PowerShell 进程的环境。独立 CLI 仅包含 .NET 11，激活脚本会在尚未配置时设置 `DOTNET_ROLL_FORWARD=Major`，让 .NET 10 资源构建工具也能启动。新窗口先运行 `. D:/libnx/dotnet/activate.ps1`。可通过 `(Get-Command dotnet).Source` 确认当前 CLI。
 
 ### 项目文件
 
@@ -45,7 +47,7 @@ dotnet publish
 | `LibnxFormat` | 默认 `Nro`，也支持选择 `Nsp` 打包路径 |
 | `LibnxIcon` | 可选 JPEG 图标路径 |
 | `LibnxRomFs` | 默认嵌入项目下存在的 `romfs` 目录 |
-| `LibnxWindEngine` | WindEngine 静态宿主项目在导入 SDK 前设为 `true`，普通 C# 程序不需要 |
+| `LibnxWindEngine` | 仅供旧版 WindEngine C 宿主兼容。新项目使用普通 C# Main，保持此项为空 |
 | `WindSwitchApplicationId`、`WindSwitchUserSaveBytes`、`WindSwitchUserSaveJournalBytes` | NSP 的应用 ID、存档和日志容量。容量为 16 KiB 的正整数倍 |
 | `WindSwitchNspPacker`、`WindSwitchKeysPath` | 可选 NSP 路径所需的本机 hacBrewPack 和自有密钥文件。密钥保留在资源目录和版本控制之外 |
 
@@ -75,6 +77,7 @@ NRO 可直接构建，不需要密钥。当前验证覆盖 NRO。NSP 仅做参�
 * `artifacts/libnx/sdk` 供源码开发期间显式导入。
 * `artifacts/libnx/packages` 包含本地 SDK 和模板 NuGet 包。
 * `artifacts/libnx/NativeAOT.Libnx.Workload.win-x64.zip` 包含两个包、manifest 和独立安装脚本。此包供本地开发，工具链各组件保留各自许可。
+* 执行 `./ports/libnx/pack.ps1 -ForRelease` 在 `artifacts/libnx/release` 生成公开发行的 ZIP 与 SHA-256 文件。它保留已编译的运行时、交叉 JIT、绑定和模板，安装时根据 `devkitpro.lock.json` 获取工具链，支持用 `-ToolchainCache` 指定下载缓存。
 * `artifacts/libnx/hello/Hello.nro` 用于验证显式导入。
 
 更新 libnx 时，安装 Python 3.10+ 及 `libclang==18.1.1`，将 `CLANG_INCLUDE` 指向 Clang 内建头文件目录，将 `DEVKITPRO` 指向 devkitPro 根目录。运行 `python ports/libnx/generate.py` 后核对清单、类型和内联桥的变更，并重新执行链接和 ABI 测试。

@@ -1,16 +1,20 @@
-# Local development package. Includes the complete pinned Windows toolchain.
-param([string]$Root = "$PSScriptRoot/../../artifacts/libnx")
+# Local kits include the toolchain. GitHub releases fetch pinned devkitPro packages at installation.
+param([string]$Root = "$PSScriptRoot/../../artifacts/libnx", [switch]$ForRelease)
 $ErrorActionPreference = 'Stop'
 foreach ($required in 'devkitpro/devkitA64/bin/aarch64-none-elf-gcc.exe','runtime/lib/bootstrapper.o','bindings/Libnx.dll','host/clrjit_universal_arm64_x64.dll') {
     if (!(Test-Path -LiteralPath "$Root/sdk/$required" -PathType Leaf)) { throw "Missing SDK component $required" }
 }
-dotnet pack "$PSScriptRoot/workload/NativeAOT.Libnx.Templates.nuspec" -o "$Root/packages"
+$Root = (Resolve-Path -LiteralPath $Root).Path
+$output = if ($ForRelease) { Join-Path $Root 'release' } else { $Root }
+New-Item -ItemType Directory -Force "$output/packages" | Out-Null
+dotnet pack "$PSScriptRoot/workload/NativeAOT.Libnx.Templates.nuspec" -o "$output/packages"
 if ($LASTEXITCODE) { throw 'Template packaging failed' }
 # Use explicit paths. NuGet versions differ in which glob prefix they strip.
 [xml]$package = Get-Content "$PSScriptRoot/NativeAOT.Libnx.Sdk.nuspec" -Raw
 $files = $package.DocumentElement.LastChild
 $base = (Resolve-Path "$Root/sdk").Path
 foreach ($folder in 'Sdk','bindings','devkitpro','host','licenses','runtime') {
+    if ($ForRelease -and $folder -eq 'devkitpro') { continue }
     foreach ($file in (Get-ChildItem -LiteralPath "$base/$folder" -File -Recurse)) {
         $item = $package.CreateElement('file', $files.NamespaceURI)
         $relative = [IO.Path]::GetRelativePath($base, $file.FullName)
@@ -19,25 +23,29 @@ foreach ($folder in 'Sdk','bindings','devkitpro','host','licenses','runtime') {
         [void]$files.AppendChild($item)
     }
 }
-$package.Save([IO.Path]::GetFullPath("$Root/NativeAOT.Libnx.Sdk.nuspec"))
-dotnet pack "$Root/NativeAOT.Libnx.Sdk.nuspec" -o "$Root/packages"
+$spec = Join-Path $Root $(if ($ForRelease) { "NativeAOT.Libnx.Release.nuspec" } else { "NativeAOT.Libnx.Sdk.nuspec" })
+$package.Save($spec)
+dotnet pack $spec -o "$output/packages"
 if ($LASTEXITCODE) { throw 'SDK packaging failed' }
 
 # Bundle just the workload and installer. The target machine supplies its own .NET SDK.
-$Root = (Resolve-Path -LiteralPath $Root).Path
 $manifest = Get-Content "$PSScriptRoot/workload/WorkloadManifest.json" -Raw | ConvertFrom-Json
-$archive = Join-Path $Root "NativeAOT.Libnx.Workload.win-x64.zip"
+$archive = Join-Path $output "NativeAOT.Libnx.Workload.win-x64.zip"
 $stream = [IO.File]::Open($archive, [IO.FileMode]::Create)
 try {
     $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
     try {
-        foreach ($name in 'install-workload.ps1','workload/WorkloadManifest.json','workload/WorkloadManifest.targets') {
+        $scripts = @('install-workload.ps1','workload/WorkloadManifest.json','workload/WorkloadManifest.targets')
+        if ($ForRelease) { $scripts += @('install-toolchain.ps1','devkitpro.lock.json') }
+        foreach ($name in $scripts) {
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$PSScriptRoot/$name", $name)
         }
         foreach ($pack in $manifest.packs.PSObject.Properties) {
             $name = "packages/$($pack.Name).$($pack.Value.version).nupkg"
-            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$Root/$name", $name, [IO.Compression.CompressionLevel]::NoCompression)
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$output/$name", $name, [IO.Compression.CompressionLevel]::NoCompression)
         }
     } finally { $zip.Dispose() }
 } finally { $stream.Dispose() }
-Write-Host "Local workload bundle: $archive"
+$digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+"$digest  $([IO.Path]::GetFileName($archive))" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
+Write-Host "Workload bundle: $archive ($digest)"

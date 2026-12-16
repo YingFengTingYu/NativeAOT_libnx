@@ -3,6 +3,7 @@
 param(
     [string]$Root,
     [string]$Feed,
+    [string]$ToolchainCache,
     [string]$SourceDotnet = (Split-Path (Get-Command dotnet.exe -CommandType Application | Select-Object -First 1).Source)
 )
 $ErrorActionPreference = 'Stop'
@@ -29,6 +30,13 @@ if (!$sdk) { throw 'Install a .NET 11.0.1xx x64 SDK first.' }
 $runtime = Get-ChildItem "$SourceDotnet/shared/Microsoft.NETCore.App" -Directory | Where-Object Name -match '^11\.0\.\d+$' |
     Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
 if (!$runtime) { throw 'Missing .NET 11 runtime.' }
+# Download and verify the compiler before touching the private CLI. A retry reuses completed downloads.
+$tools = $null
+if (Test-Path -LiteralPath "$bundle/devkitpro.lock.json") {
+    if (!$ToolchainCache) { $ToolchainCache = Join-Path $bundle 'downloads' }
+    $tools = Join-Path $bundle 'tools'
+    & "$bundle/install-toolchain.ps1" -Cache $ToolchainCache -Destination $tools
+}
 # Copy only the CLI, built-in references and manifests for this band.
 # Do not copy system MSI workload registration or modify the source SDK.
 New-Item -ItemType Directory -Force $Root | Out-Null
@@ -55,6 +63,8 @@ $env:DOTNET_ROOT_X64 = $PSScriptRoot
 $env:DOTNET_CLI_HOME = Join-Path $PSScriptRoot '.cli-home'
 $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = 'true'
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
+# The private CLI contains only .NET 11. Allow .NET 10 build helpers such as WindEngine.Pack.
+if (!$env:DOTNET_ROLL_FORWARD) { $env:DOTNET_ROLL_FORWARD = 'Major' }
 $env:PATH = "$PSScriptRoot;$env:PATH"
 '@ | Set-Content -LiteralPath "$Root/activate.ps1" -Encoding utf8NoBOM
 . "$Root/activate.ps1"
@@ -62,6 +72,12 @@ Push-Location -LiteralPath $Root
 try {
     & "$Root/dotnet.exe" workload install libnx --skip-manifest-update --source $Feed
     if ($LASTEXITCODE) { throw 'Local libnx workload installation failed.' }
+    if ($tools) {
+        $sdkPack = "$Root/packs/NativeAOT.Libnx.Sdk/$($manifest.packs.'NativeAOT.Libnx.Sdk'.version)"
+        if (!(Test-Path -LiteralPath "$sdkPack/Sdk/Sdk.props")) { throw "Missing installed SDK at $sdkPack" }
+        New-Item -ItemType Directory -Force "$sdkPack/devkitpro" | Out-Null
+        Copy-Item "$tools/opt/devkitpro/*" -Destination "$sdkPack/devkitpro" -Recurse -Force
+    }
 } finally {
     Pop-Location
 }
