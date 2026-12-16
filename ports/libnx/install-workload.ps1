@@ -1,14 +1,26 @@
 #requires -Version 7
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Private')]
 param(
-    [string]$Root,
+    [Parameter(ParameterSetName='Private')][string]$Root,
+    [Parameter(Mandatory,ParameterSetName='Machine')][switch]$System,
+    [Parameter(ParameterSetName='Machine')][switch]$Uninstall,
     [string]$Feed,
     [string]$ToolchainCache,
-    [string]$SourceDotnet = (Split-Path (Get-Command dotnet.exe -CommandType Application | Select-Object -First 1).Source)
+    [Parameter(ParameterSetName='Private')][string]$SourceDotnet = (Split-Path (Get-Command dotnet.exe -CommandType Application | Select-Object -First 1).Source)
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Requires Windows x64.' }
 $bundle = if (Test-Path "$PSScriptRoot/packages") { $PSScriptRoot } else { "$PSScriptRoot/../../artifacts/libnx" }
+if ($System) {
+    $options = @{ System = $true; Uninstall = $Uninstall }
+    if ($ToolchainCache) { $options.Cache = $ToolchainCache }
+    if (!$Uninstall -and ($Feed -or (Test-Path "$PSScriptRoot/packages"))) {
+        $options.Kit = $PSScriptRoot
+        if ($Feed) { $options.Feed = $Feed }
+    }
+    & "$PSScriptRoot/install-libnx.ps1" @options
+    return
+}
 if (!$Root) { $Root = "$bundle/dotnet" }
 if (!$Feed) { $Feed = "$bundle/packages" }
 $Root = [IO.Path]::GetFullPath($Root)
@@ -45,7 +57,7 @@ foreach ($file in 'dotnet.exe','LICENSE.txt','ThirdPartyNotices.txt') {
 }
 foreach ($dir in "sdk/$sdk","host/fxr/$runtime","shared/Microsoft.NETCore.App/$runtime",
     "shared/Microsoft.AspNetCore.App/$runtime","shared/Microsoft.WindowsDesktop.App/$runtime",
-    "templates/$runtime",'sdk-manifests/11.0.100','packs/NETStandard.Library.Ref/2.1.0',
+    "templates/$runtime",'packs/NETStandard.Library.Ref/2.1.0',
     "packs/Microsoft.NETCore.App.Host.win-x64/$runtime","packs/Microsoft.NETCore.App.Ref/$runtime",
     "packs/Microsoft.AspNetCore.App.Ref/$runtime","packs/Microsoft.WindowsDesktop.App.Ref/$runtime") {
     if (Test-Path -LiteralPath "$SourceDotnet/$dir") {
@@ -53,7 +65,13 @@ foreach ($dir in "sdk/$sdk","host/fxr/$runtime","shared/Microsoft.NETCore.App/$r
         Copy-Item -LiteralPath "$SourceDotnet/$dir" -Destination "$Root/$dir" -Recurse
     }
 }
-$dest = "$Root/sdk-manifests/11.0.100/nativeaot.libnx/$($manifest.version)"
+# A private CLI must use the bundle's manifest even if the machine has a newer libnx.
+$manifests = 'sdk-manifests/11.0.100'
+New-Item -ItemType Directory -Force "$Root/$manifests" | Out-Null
+Get-ChildItem -LiteralPath "$SourceDotnet/$manifests" -Directory |
+    Where-Object Name -ne 'nativeaot.libnx' |
+    Copy-Item -Destination "$Root/$manifests" -Recurse
+$dest = "$Root/$manifests/nativeaot.libnx/$($manifest.version)"
 New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item "$PSScriptRoot/workload/WorkloadManifest.*" $dest
 # Scope configuration to this PowerShell session. No user or machine environment edits.

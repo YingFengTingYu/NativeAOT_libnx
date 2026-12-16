@@ -4,11 +4,42 @@
 
 本项目是社区移植，基于 [dotnet/runtime release/11.0](https://github.com/dotnet/runtime/commit/81b3306e17ccc2f3f29c7ffa492fa03a46fca299)。原账号在同一 fork 网络里已有 [NativeAOT_libnx_old](https://github.com/YingFengTingYu/NativeAOT_libnx_old)，这里通过 Git 导入上游完整提交历史并迁移旧版 PAL。GitHub 将本仓库显示为独立仓库。
 
-## 使用本地工作负载
+## 安装 libnx 工作负载
 
-需要 Windows x64、PowerShell 7 和 .NET SDK 11.0.1xx x64。本文验证使用 11.0.101。首次还原需要 NuGet.org 或已有对应 .NET 11.0.1 包的缓存。本地开发包由下文的构建脚本生成，包含绑定、运行时、Windows 代码生成器和锁定版本的 devkitPro 工具链。
+需要 Windows x64、PowerShell 7、.NET SDK 11.0.1xx x64 和支持 zstd 的 tar.exe。本文验证使用 11.0.101。首次安装下载带 SHA-256 校验的预编译工作负载和锁定版本的 devkitPro，首次还原需要 NuGet.org 或已有缓存。开发应用无需 Docker。
 
-从 [GitHub Releases](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.3) 下载 `NativeAOT.Libnx.Workload.win-x64.zip` 和同名 `.sha256` 文件，在 PowerShell 7 执行以下命令。首次安装会下载并校验固定版本的 devkitPro 工具，需支持 zstd 的 tar.exe。无需 Docker 或运行时源码。安装目录须为空，建议使用较短且无空格的路径。
+### 安装到本机的系统 SDK
+
+在管理员 PowerShell 7 中运行本仓库的 [install-libnx.ps1](install-libnx.ps1)。该脚本可以单独复制到本机，默认下载 [11.0.1-preview.3](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.3)。该版本早先发布的旧脚本只支持独立模式。
+
+```powershell
+./ports/libnx/install-libnx.ps1 -System
+```
+
+系统模式面向通过 Visual Studio 或 MSI 安装在 `C:\Program Files\dotnet` 的 .NET 11.0.1xx x64。它在 `sdk-manifests/11.0.100`、`packs` 和 `template-packs` 下添加 libnx，并在 Windows 的独立工作负载列表中登记 `libnx`。它保留现有安装器类型及其他工作负载，不修改 PATH。重新打开普通终端即可使用。已有的独立 CLI 会话仍使用自己的 SDK。
+
+```powershell
+(Get-Command dotnet).Source
+dotnet workload list
+dotnet new libnx -o MyGame
+dotnet publish ./MyGame -c Release -o ./out
+```
+
+系统模式由本脚本维护。安装同一版本可重复执行。更换版本时先在管理员终端用 `./ports/libnx/install-libnx.ps1 -System -Uninstall` 移除，再运行新版本的安装脚本。卸载仅处理该脚本管理的 libnx 组件。请勿通过 Visual Studio 或 `dotnet workload repair` 维护这些社区包。
+
+### 独立 CLI 和 CI
+
+未指定 `-System` 时沿用独立安装。指定空目录，无需管理员权限。已安装系统版 libnx 的机器也可以使用独立版。
+
+```powershell
+./ports/libnx/install-libnx.ps1 -Root D:/libnx/dotnet
+. D:/libnx/dotnet/activate.ps1
+dotnet workload list
+dotnet new libnx -o MyGame
+dotnet publish ./MyGame -c Release -o ./out
+```
+
+CI 也可下载 [预编译 ZIP 及校验文件](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.3)，固定校验值并运行解压目录的安装脚本。
 
 ```powershell
 $zip = './NativeAOT.Libnx.Workload.win-x64.zip'
@@ -16,15 +47,11 @@ if ((Get-FileHash $zip).Hash -ne ((Get-Content "$zip.sha256" -Raw) -split '\s+')
 Expand-Archive $zip -DestinationPath ./libnx-kit
 ./libnx-kit/install-workload.ps1 -Root D:/libnx/dotnet
 . D:/libnx/dotnet/activate.ps1
-dotnet workload list
-dotnet new libnx -o MyGame
-Set-Location MyGame
-dotnet publish
 ```
 
-产物位于 `bin/Release/net11.0-libnx/linux-arm64/publish/MyGame.nro`。也可用 `dotnet publish -c Release -o out`。NRO 内嵌图标、元数据和可选的 RomFS，只需复制 NRO。应用在控制台显示消息，按手柄 + 退出。
+独立安装复制专用 CLI，在该目录注册 [workload manifest](workload/WorkloadManifest.json) 并运行本地 `dotnet workload install libnx --skip-manifest-update`。激活脚本只影响当前 PowerShell 进程。独立 CLI 仅包含 .NET 11，会在尚未配置时设置 `DOTNET_ROLL_FORWARD=Major`，让 .NET 10 资源构建工具也能启动。新窗口先运行 `. D:/libnx/dotnet/activate.ps1`。
 
-安装脚本将 .NET CLI 复制到专用目录，在该目录注册 [workload manifest](workload/WorkloadManifest.json)，再从本地源执行 `dotnet workload install libnx --skip-manifest-update`。它不写入系统 SDK，激活脚本只改变当前 PowerShell 进程的环境。独立 CLI 仅包含 .NET 11，激活脚本会在尚未配置时设置 `DOTNET_ROLL_FORWARD=Major`，让 .NET 10 资源构建工具也能启动。新窗口先运行 `. D:/libnx/dotnet/activate.ps1`。可通过 `(Get-Command dotnet).Source` 确认当前 CLI。
+以上两种方式都可以生成内嵌图标、元数据和可选 RomFS 的 `out/MyGame.nro`。只需复制 NRO。模板在控制台显示消息，按手柄 + 退出。
 
 ### 项目文件
 
@@ -94,7 +121,7 @@ NRO 可直接构建，不需要密钥。当前验证覆盖 NRO。NSP 仅做参�
 * `artifacts/libnx/sdk` 供源码开发期间显式导入。
 * `artifacts/libnx/packages` 包含本地 SDK 和模板 NuGet 包。
 * `artifacts/libnx/NativeAOT.Libnx.Workload.win-x64.zip` 包含两个包、manifest 和独立安装脚本。此包供本地开发，工具链各组件保留各自许可。
-* 执行 `./ports/libnx/pack.ps1 -ForRelease` 在 `artifacts/libnx/release` 生成公开发行的 ZIP 与 SHA-256 文件。它保留已编译的运行时、交叉 JIT、绑定和模板，安装时根据 `devkitpro.lock.json` 获取工具链，支持用 `-ToolchainCache` 指定下载缓存。
+* 执行 `./ports/libnx/pack.ps1 -ForRelease` 在 `artifacts/libnx/release` 生成公开发行的 ZIP、SHA-256 文件和自动固定版本及哈希的独立下载脚本 `install-libnx.ps1`。它保留已编译的运行时、交叉 JIT、绑定和模板，安装时根据 `devkitpro.lock.json` 获取工具链，支持用 `-ToolchainCache` 指定下载缓存。
 * `artifacts/libnx/hello/Hello.nro` 用于验证显式导入。
 
 更新 libnx 时，安装 Python 3.10+ 及 `libclang==18.1.1`，将 `CLANG_INCLUDE` 指向 Clang 内建头文件目录，将 `DEVKITPRO` 指向 devkitPro 根目录。运行 `python ports/libnx/generate.py` 后核对清单、类型和内联桥的变更，并重新执行链接和 ABI 测试。

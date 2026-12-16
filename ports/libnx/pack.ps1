@@ -35,7 +35,7 @@ $stream = [IO.File]::Open($archive, [IO.FileMode]::Create)
 try {
     $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
     try {
-        $scripts = @('install-workload.ps1','workload/WorkloadManifest.json','workload/WorkloadManifest.targets')
+        $scripts = @('install-workload.ps1','install-libnx.ps1','workload/WorkloadManifest.json','workload/WorkloadManifest.targets')
         if ($ForRelease) { $scripts += @('install-toolchain.ps1','devkitpro.lock.json') }
         foreach ($name in $scripts) {
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$PSScriptRoot/$name", $name)
@@ -48,4 +48,13 @@ try {
 } finally { $stream.Dispose() }
 $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 "$digest  $([IO.Path]::GetFileName($archive))" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
+if ($ForRelease) {
+    # Generate the standalone downloader separately so its checksum can pin the completed ZIP.
+    $version = $manifest.packs.'NativeAOT.Libnx.Sdk'.version
+    $installer = Get-Content -LiteralPath "$PSScriptRoot/install-libnx.ps1" -Raw
+    $installer = $installer -replace '(?m)^[$]release = .+$', ('$$release = ' + "'$version'")
+    $installer = $installer -replace '(?m)^[$]sha256 = .+$', ('$$sha256 = ' + "'$digest'")
+    if (!$installer.Contains($digest) -or !$installer.Contains("'$version'")) { throw 'Missing release pins.' }
+    Set-Content -LiteralPath "$output/install-libnx.ps1" -Value $installer -Encoding utf8NoBOM -NoNewline
+}
 Write-Host "Workload bundle: $archive ($digest)"
