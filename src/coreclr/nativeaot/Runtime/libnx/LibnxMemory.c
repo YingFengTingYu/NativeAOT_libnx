@@ -8,13 +8,14 @@
 #include "LibnxPlatform.h"
 
 #define PAGE_SIZE 0x1000u
-#define BLOCK_PAGES 16u
+#define BLOCK_PAGES 256u
 #define BLOCK_SIZE (PAGE_SIZE * BLOCK_PAGES)
 
 typedef struct BackingBlock
 {
     void* address;
-    uint32_t committed;
+    uint32_t committed[BLOCK_PAGES / 32];
+    size_t active;
 } BackingBlock;
 
 typedef struct MemoryReservation
@@ -103,7 +104,7 @@ void* LibnxMemoryReserve(size_t size, size_t alignment)
     }
 
     // Match libnx thread stacks: reserve virtual stack-region addresses and
-    // map heap backing only when committed. Group backing into 64 KiB blocks
+    // map heap backing only when committed. Group backing into 1 MiB blocks
     // to avoid exhausting Horizon's memory-block bookkeeping with large arrays.
     virtmemLock();
     void* region = virtmemFindStack(size + alignment, PAGE_SIZE);
@@ -130,13 +131,13 @@ void* LibnxMemoryReserve(size_t size, size_t alignment)
 static bool IsCommitted(MemoryReservation* entry, size_t page)
 {
     BackingBlock* block = entry->blocks[page / BLOCK_PAGES];
-    return block && (block->committed & (1u << (page % BLOCK_PAGES))) != 0;
+    return block && (block->committed[(page % BLOCK_PAGES) / 32] & (1u << (page % 32))) != 0;
 }
 
 static void FreeEmptyBlock(MemoryReservation* entry, size_t index)
 {
     BackingBlock* block = entry->blocks[index];
-    if (block && block->committed == 0)
+    if (block && block->active == 0)
     {
         free(block->address);
         free(block);
@@ -158,13 +159,14 @@ static bool UnmapPages(MemoryReservation* entry, size_t first, size_t limit)
         size_t end = page + 1;
         while (end < limit && end / BLOCK_PAGES == index && IsCommitted(entry, end))
             end++;
-        uint32_t mask = ((1u << (end - page)) - 1) << (page % BLOCK_PAGES);
         s_lastError = svcUnmapMemory((void*)(entry->address + page * PAGE_SIZE),
                                     (char*)block->address + (page % BLOCK_PAGES) * PAGE_SIZE,
                                     (end - page) * PAGE_SIZE);
         if (s_lastError != 0)
             return false;
-        block->committed &= ~mask;
+        for (size_t i = page; i < end; i++)
+            block->committed[(i % BLOCK_PAGES) / 32] &= ~(1u << (i % 32));
+        block->active -= end - page;
         FreeEmptyBlock(entry, index);
         page = end;
     }
@@ -217,7 +219,9 @@ static bool ChangeCommitState(MemoryReservation* entry, void* address, size_t si
             FreeEmptyBlock(entry, index);
             goto rollback;
         }
-        block->committed |= ((1u << (end - page)) - 1) << (page % BLOCK_PAGES);
+        for (size_t i = page; i < end; i++)
+            block->committed[(i % BLOCK_PAGES) / 32] |= 1u << (i % 32);
+        block->active += end - page;
         memset(added + page - first, 1, end - page);
         page = end;
     }

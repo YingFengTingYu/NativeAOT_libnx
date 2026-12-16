@@ -9,6 +9,7 @@
     <UseNativeLibPrefix>false</UseNativeLibPrefix>
     <PublishAot>true</PublishAot>
     <UseAppHost>false</UseAppHost>
+    <_RuntimeIdentifierUsesAppHost>false</_RuntimeIdentifierUsesAppHost>
     <SelfContained>true</SelfContained>
     <DisableUnsupportedError>true</DisableUnsupportedError>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -35,6 +36,5 @@
     <SdkSupportedTargetPlatformVersion Include="4.12" />
     <Reference Include="Libnx" HintPath="$(LibnxSdkRoot)bindings/Libnx.dll" />
     <DirectPInvoke Include="__Internal;System.IO.Compression.Native" />
-    <RuntimeHostConfigurationOption Include="System.GC.RegionRange" Value="536870912" />
   </ItemGroup>
 </Project>

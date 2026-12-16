@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-libnx</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LibnxGcRegionSizeMiB>1024</LibnxGcRegionSizeMiB>
+    <LibnxGcHeapHardLimitMiB>768</LibnxGcHeapHardLimitMiB>
+  </PropertyGroup>
+</Project>

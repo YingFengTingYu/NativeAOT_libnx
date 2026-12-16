@@ -44,12 +44,16 @@ $timer = [Diagnostics.Stopwatch]::StartNew()
 try {
     while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         if (Test-Path -LiteralPath $log -PathType Leaf) {
-            $text = Get-Content -LiteralPath $log -Raw
+            try {
+                $stream = [IO.File]::Open($log,'Open','Read','ReadWrite, Delete')
+                $reader = [IO.StreamReader]::new($stream)
+                try { [string]$text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            } catch [IO.IOException] { Start-Sleep -Milliseconds 300; continue }
             if ($text) {
                 if ($text -match 'Unhandled exception:|FailFast|System\.InvalidDataException:') { throw "Guest failed. See $log" }
                 $offset = 0
                 foreach ($marker in $Expect) {
-                    $offset = $text.IndexOf($marker, $offset, [StringComparison]::Ordinal)
+                    $offset = $text.IndexOf([string]$marker, [int]$offset, [StringComparison]::Ordinal)
                     if ($offset -lt 0) { break }
                     $offset += $marker.Length
                 }

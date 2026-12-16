@@ -15,6 +15,21 @@
     <NativeBinaryExt>.$(LibnxFormat.ToLowerInvariant())</NativeBinaryExt>
     <NativeBinary>$(NativeOutputPath)$(TargetName)$(NativeBinaryExt)</NativeBinary>
   </PropertyGroup>
+  <!-- Evaluate after the application properties, including explicit Sdk.props imports. -->
+  <PropertyGroup>
+    <LibnxGcRegionSizeMiB Condition="'$(LibnxGcRegionSizeMiB)' == ''">512</LibnxGcRegionSizeMiB>
+    <_LibnxRegionBytes Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(LibnxGcRegionSizeMiB)', '^[1-9][0-9]{0,3}$'))">$([MSBuild]::Multiply($(LibnxGcRegionSizeMiB), 1048576))</_LibnxRegionBytes>
+    <_LibnxHeapLimitBytes Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(LibnxGcHeapHardLimitMiB)', '^[1-9][0-9]{0,3}$'))">$([MSBuild]::Multiply($(LibnxGcHeapHardLimitMiB), 1048576))</_LibnxHeapLimitBytes>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.RegionRange" Value="$(_LibnxRegionBytes)" Condition="'$(_LibnxRegionBytes)' != ''" />
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="$(_LibnxHeapLimitBytes)" Condition="'$(_LibnxHeapLimitBytes)' != ''" />
+  </ItemGroup>
+  <Target Name="ValidateLibnxHeap" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(_LibnxRegionBytes)' == ''" Text="Set LibnxGcRegionSizeMiB to a positive whole number of MiB." />
+    <Error Condition="'$(LibnxGcHeapHardLimitMiB)' != '' And '$(_LibnxHeapLimitBytes)' == ''" Text="Set LibnxGcHeapHardLimitMiB to a positive whole number of MiB or leave it unset." />
+    <Error Condition="'$(_LibnxHeapLimitBytes)' != '' And '$(_LibnxRegionBytes)' != '' And '$(_LibnxHeapLimitBytes)' &gt; '$(_LibnxRegionBytes)'" Text="LibnxGcHeapHardLimitMiB must not exceed LibnxGcRegionSizeMiB." />
+  </Target>
   <Target Name="SetupOSSpecificProps" DependsOnTargets="$(IlcDynamicBuildPropertyDependencies)">
     <Error Condition="'$(TargetFramework)' != 'net11.0-libnx' Or '$(RuntimeIdentifier)' != 'linux-arm64' Or '$(RuntimeFrameworkVersion)' != '11.0.1'" Text="Use net11.0-libnx and the matching .NET 11.0.1 ARM64 compiler pack." />
     <Error Condition="'$(OS)' != 'Windows_NT' Or '$(NETCoreSdkPortableRuntimeIdentifier)' != 'win-x64'" Text="This libnx SDK requires Windows x64." />
