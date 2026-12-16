@@ -105,6 +105,7 @@ if ($Format -eq 'Nro') {
     if ($Assets) { $arguments += "--romfsdir=$Assets" }
     if ($Icon) { $arguments += "--icon=$Icon" }
     Invoke-Tool "$kit/tools/bin/elf2nro.exe" $arguments
+    & "$PSScriptRoot/Align-RomFs.ps1" -Nro "$work/application.nro"
     Copy-Item -LiteralPath "$work/application.nro" -Destination $outputPath -Force
     return
 }
