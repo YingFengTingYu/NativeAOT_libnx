@@ -10,11 +10,16 @@
 
 ### 安装到本机的系统 SDK
 
-在管理员 PowerShell 7 中运行本仓库的 [install-libnx.ps1](install-libnx.ps1)。该脚本可以单独复制到本机，默认下载 [11.0.1-preview.3](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.3)。该版本早先发布的旧脚本只支持独立模式。
+从 [11.0.1-preview.3](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.3) 下载 [install-libnx.ps1](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/download/v11.0.1-preview.3/install-libnx.ps1) 和 [脚本校验文件](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/download/v11.0.1-preview.3/install-libnx.ps1.sha256)。在下载目录打开管理员 PowerShell 7，校验并安装。脚本会自动下载并验证 ZIP。
 
 ```powershell
-./ports/libnx/install-libnx.ps1 -System
+if ((Get-FileHash ./install-libnx.ps1).Hash -ne ((Get-Content ./install-libnx.ps1.sha256 -Raw) -split '\s+')[0]) {
+    throw 'Installer SHA-256 mismatch'
+}
+./install-libnx.ps1 -System
 ```
+
+也可从源码仓库根目录运行 `./ports/libnx/install-libnx.ps1 -System`。为兼容已固定 ZIP 校验值的 CI，预览版 3 的原 ZIP 保持不变。已解压该 ZIP 时，使用新下载的脚本执行 `./install-libnx.ps1 -System -Kit ./libnx-kit` 可复用其中的包。
 
 系统模式面向通过 Visual Studio 或 MSI 安装在 `C:\Program Files\dotnet` 的 .NET 11.0.1xx x64。它在 `sdk-manifests/11.0.100`、`packs` 和 `template-packs` 下添加 libnx，并在 Windows 的独立工作负载列表中登记 `libnx`。它保留现有安装器类型及其他工作负载，不修改 PATH。重新打开普通终端即可使用。已有的独立 CLI 会话仍使用自己的 SDK。
 
@@ -25,7 +30,7 @@ dotnet new libnx -o MyGame
 dotnet publish ./MyGame -c Release -o ./out
 ```
 
-系统模式由本脚本维护。安装同一版本可重复执行。更换版本时先在管理员终端用 `./ports/libnx/install-libnx.ps1 -System -Uninstall` 移除，再运行新版本的安装脚本。卸载仅处理该脚本管理的 libnx 组件。请勿通过 Visual Studio 或 `dotnet workload repair` 维护这些社区包。
+系统模式由本脚本维护。安装同一版本可重复执行。更换版本时先在管理员终端用下载的 `./install-libnx.ps1 -System -Uninstall` 移除，再运行新版本的安装脚本。卸载仅处理该脚本管理的 libnx 组件。请勿通过 Visual Studio 或 `dotnet workload repair` 维护这些社区包。
 
 ### 独立 CLI 和 CI
 
@@ -121,7 +126,7 @@ NRO 可直接构建，不需要密钥。当前验证覆盖 NRO。NSP 仅做参�
 * `artifacts/libnx/sdk` 供源码开发期间显式导入。
 * `artifacts/libnx/packages` 包含本地 SDK 和模板 NuGet 包。
 * `artifacts/libnx/NativeAOT.Libnx.Workload.win-x64.zip` 包含两个包、manifest 和独立安装脚本。此包供本地开发，工具链各组件保留各自许可。
-* 执行 `./ports/libnx/pack.ps1 -ForRelease` 在 `artifacts/libnx/release` 生成公开发行的 ZIP、SHA-256 文件和自动固定版本及哈希的独立下载脚本 `install-libnx.ps1`。它保留已编译的运行时、交叉 JIT、绑定和模板，安装时根据 `devkitpro.lock.json` 获取工具链，支持用 `-ToolchainCache` 指定下载缓存。
+* 执行 `./ports/libnx/pack.ps1 -ForRelease` 在 `artifacts/libnx/release` 生成公开发行的 ZIP、自动固定版本及哈希的独立下载脚本 `install-libnx.ps1` 和两者的 SHA-256 文件。它保留已编译的运行时、交叉 JIT、绑定和模板，安装时根据 `devkitpro.lock.json` 获取工具链，支持用 `-ToolchainCache` 指定下载缓存。
 * `artifacts/libnx/hello/Hello.nro` 用于验证显式导入。
 
 更新 libnx 时，安装 Python 3.10+ 及 `libclang==18.1.1`，将 `CLANG_INCLUDE` 指向 Clang 内建头文件目录，将 `DEVKITPRO` 指向 devkitPro 根目录。运行 `python ports/libnx/generate.py` 后核对清单、类型和内联桥的变更，并重新执行链接和 ABI 测试。

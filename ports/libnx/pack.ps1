@@ -56,5 +56,7 @@ if ($ForRelease) {
     $installer = $installer -replace '(?m)^[$]sha256 = .+$', ('$$sha256 = ' + "'$digest'")
     if (!$installer.Contains($digest) -or !$installer.Contains("'$version'")) { throw 'Missing release pins.' }
     Set-Content -LiteralPath "$output/install-libnx.ps1" -Value $installer -Encoding utf8NoBOM -NoNewline
+    $scriptDigest = (Get-FileHash -LiteralPath "$output/install-libnx.ps1" -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$scriptDigest  install-libnx.ps1" | Set-Content -LiteralPath "$output/install-libnx.ps1.sha256" -Encoding ascii
 }
 Write-Host "Workload bundle: $archive ($digest)"
