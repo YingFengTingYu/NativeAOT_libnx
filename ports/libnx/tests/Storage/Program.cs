@@ -1,0 +1,98 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Threading.Tasks;
+
+static void Check(bool condition, string message)
+{
+    if (!condition)
+        throw new InvalidOperationException(message);
+}
+
+try
+{
+    Console.WriteLine("NX.FS.MANAGED start");
+    var drives = DriveInfo.GetDrives();
+    var root = Array.Find(drives, d => d.Name == "/");
+    Check(root is { IsReady: true }, "SD root missing");
+    long bytes = root.TotalSize, free = root.TotalFreeSpace, available = root.AvailableFreeSpace;
+    Check(bytes > 0 && free >= 0 && free <= bytes && available >= 0 && available <= bytes, "SD byte counts");
+    Check(root.DriveFormat == "sdmc", "SD driver name");
+    Console.WriteLine($"NX.FS.MANAGED drives={drives.Length} total={bytes} free={free} available={available}");
+    try
+    {
+        _ = new DriveInfo("/nx-fs-not-mounted/missing").TotalSize;
+        throw new InvalidOperationException("Nonexistent drive accepted");
+    }
+    catch (IOException) { }
+
+    string timestampPath = Path.GetTempFileName();
+    try
+    {
+        DateTime change = new DateTime(2012, 2, 29, 10, 20, 30, DateTimeKind.Utc);
+        try
+        {
+            File.SetLastWriteTimeUtc(timestampPath, change);
+            throw new InvalidOperationException("Timestamp setter reported success");
+        }
+        catch (IOException error) { Console.WriteLine($"NX.FS.MANAGED timestamp-path={error.GetType().Name}"); }
+        using var handle = File.OpenHandle(timestampPath, FileMode.Open, FileAccess.ReadWrite);
+        try
+        {
+            File.SetLastWriteTimeUtc(handle, change);
+            throw new InvalidOperationException("Handle timestamp setter reported success");
+        }
+        catch (IOException error) { Console.WriteLine($"NX.FS.MANAGED timestamp-handle={error.GetType().Name}"); }
+    }
+    finally { File.Delete(timestampPath); }
+
+    var names = new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    var workers = new Task[4];
+    for (int i = 0; i != workers.Length; ++i)
+    {
+        int id = i;
+        workers[i] = Task.Run(() =>
+        {
+            for (int j = 0; j < 8; ++j)
+            {
+                string file = Path.GetTempFileName();
+                Check(names.TryAdd(file, id), "Reused a temp file");
+                Check(Path.GetDirectoryName(file) == Path.TrimEndingDirectorySeparator(Path.GetTempPath()), "Wrong temp path");
+                Check(file.EndsWith(".tmp", StringComparison.Ordinal) && new FileInfo(file).Length == 0, "Wrong suffix or size");
+                File.WriteAllText(file, $"thread {id} round {j}");
+                try
+                {
+                    using var duplicate = new FileStream(file, FileMode.CreateNew);
+                    throw new InvalidOperationException("Exclusive create overwrote an existing file");
+                }
+                catch (IOException) { }
+                Check(File.ReadAllText(file) == $"thread {id} round {j}", "Existing contents changed");
+                DirectoryInfo directory = Directory.CreateTempSubdirectory("nx-目录-");
+                Check(names.TryAdd(directory.FullName, id) && directory.Name.StartsWith("nx-目录-", StringComparison.Ordinal), "Directory prefix");
+                string child = Path.Combine(directory.FullName, "child.txt");
+                File.Copy(file, child);
+                Check(File.ReadAllText(child) == File.ReadAllText(file), "Copy mismatch");
+                File.Delete(child);
+                if (j == 3) GC.Collect();
+            }
+        });
+    }
+    Task.WaitAll(workers);
+    Check(names.Count == 64, "Incomplete stress test");
+    foreach (string name in names.Keys)
+    {
+        if (Directory.Exists(name)) Directory.Delete(name);
+        else File.Delete(name);
+        Check(!Path.Exists(name), "Temp entry survived deletion");
+    }
+    Console.WriteLine($"NX.FS.MANAGED temps={names.Count} cleanup=ok");
+    Console.WriteLine("NX.FS.MANAGED PASS exit=0");
+    return 0;
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine("NX.FS.MANAGED FAIL exit=1 " + error);
+    return 1;
+}

@@ -8,9 +8,13 @@
 #include <limits.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <errno.h>
 #include <time.h>
 #include "pal_io.h"
+#include "pal_mount.h"
+#include "pal_random.h"
+#include "pal_time.h"
 #include "pal_process.h"
 #include "pal_uid.h"
 #include "LibnxPlatform.h"
@@ -25,6 +29,11 @@ c_static_assert(SEEK_SET == PAL_SEEK_SET && SEEK_CUR == PAL_SEEK_CUR && SEEK_END
 // Sharing these descriptors with concurrent native stdio is not supported yet.
 static Mutex s_positionLock;
 void LibnxInitializeDebugStdio(void);
+
+static bool IsRomFsPath(const char* path)
+{
+    return strncmp(path, "/romfs", 6) == 0 && (path[6] == '/' || path[6] == '\0');
+}
 
 // SD remains the managed Unix root; /romfs is reserved for the host-mounted
 // read-only RomFS. Managed paths must be Unix-rooted before BCL normalization.
@@ -44,7 +53,7 @@ static const char* NativePath(const char* path, char buffer[FS_MAX_PATH + 8])
         errno = ENAMETOOLONG;
         return NULL;
     }
-    if (strncmp(path, "/romfs", 6) == 0 && (path[6] == '/' || path[6] == '\0'))
+    if (IsRomFsPath(path))
     {
         memcpy(buffer, "romfs:", 6);
         if (path[6] == '\0')
@@ -303,6 +312,134 @@ int64_t SystemNative_WriteV(intptr_t fd, IOVector* vectors, int32_t count)
     return VectorIo(fd, vectors, count, 0, true, false);
 }
 
+// The Switch newlib mkdtemp returns ENOSYS. Create exclusively on the device,
+// including when multiple managed callers use the same prefix concurrently.
+// Keep the caller's Unix path (never copy an sdmc: prefix into a .NET string).
+static int CreateTemp(char* path, int32_t suffixLength, bool directory)
+{
+    if (path == NULL || suffixLength < 0) { errno = EINVAL; return -1; }
+    size_t length = strlen(path);
+    if (length < (size_t)suffixLength + 6) { errno = EINVAL; return -1; }
+    char* tag = path + length - suffixLength - 6;
+    if (memcmp(tag, "XXXXXX", 6) != 0) { errno = EINVAL; return -1; }
+
+    char buffer[FS_MAX_PATH + 8];
+    bool createDefaultRoot = strncmp(path, "/tmp/", 5) == 0;
+    // The filesystem can be case-insensitive. Use 30 bits without case aliases.
+    static const char alphabet[] = "abcdefghijklmnopqrstuvwxyz234567";
+    for (int attempt = 0; attempt != 128; ++attempt)
+    {
+        uint32_t bits;
+        if (SystemNative_GetCryptographicallySecureRandomBytes((uint8_t*)&bits, sizeof(bits)) != 0)
+            return -1;
+        for (int i = 0; i < 6; ++i, bits >>= 5)
+            tag[i] = alphabet[bits & 31];
+        const char* native = NativePath(path, buffer);
+        if (!native) return -1;
+        int result = directory ? mkdir(native, 0700) : open(native, O_RDWR | O_CREAT | O_EXCL, 0600);
+        if (result < 0 && errno == ENOENT && createDefaultRoot)
+        {
+            // A fresh SD has no /tmp. Never create a caller-specified TMPDIR.
+            createDefaultRoot = false;
+            if (mkdir("sdmc:/tmp", 0700) == 0 || errno == EEXIST) continue;
+            return -1;
+        }
+        if (result >= 0 || errno != EEXIST) return result;
+    }
+    errno = EEXIST;
+    return -1;
+}
+
+char* SystemNative_MkdTemp(char* path)
+{
+    return CreateTemp(path, 0, true) == 0 ? path : NULL;
+}
+
+intptr_t SystemNative_MksTemps(char* path, int32_t suffixLength)
+{
+    return CreateTemp(path, suffixLength, false);
+}
+
+int32_t SystemNative_GetAllMountPoints(MountPointFound onFound, void* context)
+{
+    if (onFound == NULL) { errno = EINVAL; return -1; }
+    if (fsdevGetDeviceFileSystem("sdmc") != NULL) onFound(context, "/");
+    // Do not mount a RomFS just to enumerate drives.
+    struct stat info;
+    if (stat("romfs:/", &info) == 0 && S_ISDIR(info.st_mode)) onFound(context, "/romfs");
+    return 0;
+}
+
+int32_t SystemNative_GetSpaceInfoForMountPoint(const char* name, MountPointInformation* output)
+{
+    if (name == NULL || output == NULL) { errno = EINVAL; return -1; }
+    memset(output, 0, sizeof(*output));
+    FileStatus info;
+    if (SystemNative_Stat(name, &info) != 0) return -1;
+    if (IsRomFsPath(name)) { errno = ENOTSUP; return -1; }
+    if (name[0] != '/') { errno = EINVAL; return -1; }
+    FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc");
+    if (!sd) { errno = ENODEV; return -1; }
+    s64 total = -1, freeBytes = -1;
+    if (R_FAILED(fsFsGetTotalSpace(sd, "/", &total)) || R_FAILED(fsFsGetFreeSpace(sd, "/", &freeBytes)) ||
+        total <= 0 || freeBytes < 0 || freeBytes > total)
+    {
+        errno = EIO;
+        return -1;
+    }
+    output->TotalSize = (uint64_t)total;
+    output->AvailableFreeSpace = output->TotalFreeSpace = (uint64_t)freeBytes;
+    return 0;
+}
+
+// The managed Unix implementation first calls RealPath before looking up a
+// drive's format. Neither fsdev nor romfs supports symbolic links.
+char* SystemNative_RealPath(const char* path)
+{
+    FileStatus info;
+    if (SystemNative_Stat(path, &info) != 0) return NULL;
+    char result[FS_MAX_PATH + 8];
+    if (*path == '/')
+        strcpy(result, "/");
+    else if (!SystemNative_GetCwd(result, sizeof(result)))
+        return NULL;
+    size_t used = strlen(result);
+    while (used > 1 && result[used - 1] == '/') --used;
+    while (*path)
+    {
+        if (*path == '/') { ++path; continue; }
+        size_t length = strcspn(path, "/");
+        if (length == 2 && path[0] == '.' && path[1] == '.')
+        {
+            while (used > 1 && result[used - 1] != '/') --used;
+            if (used > 1) --used;
+        }
+        else if (length != 1 || path[0] != '.')
+        {
+            if (used + length + 2 > sizeof(result)) { errno = ENAMETOOLONG; return NULL; }
+            if (used > 1) result[used++] = '/';
+            memcpy(result + used, path, length);
+            used += length;
+        }
+        path += length;
+    }
+    result[used] = '\0';
+    return strdup(result);
+}
+
+int32_t SystemNative_GetFileSystemTypeNameForMountPoint(const char* name, char* buffer, int32_t length, int64_t* type)
+{
+    if (!name || !buffer || !type || length <= 0 || *name != '/') { errno = EINVAL; return -1; }
+    FileStatus info;
+    if (SystemNative_Stat(name, &info) != 0) return -1;
+    // This is the mounted libnx driver. The physical SD format is not exposed.
+    const char* format = IsRomFsPath(name) ? "romfs" : "sdmc";
+    if (strlen(format) >= (size_t)length) { errno = ERANGE; return -1; }
+    strcpy(buffer, format);
+    *type = -1;
+    return 0;
+}
+
 int32_t SystemNative_MkDir(const char* path, int32_t mode)
 {
     char buffer[FS_MAX_PATH + 8];
@@ -427,6 +564,20 @@ int32_t SystemNative_GetPwUidR(uint32_t uid, Passwd* result, char* buffer, int32
 // The Switch process cannot exec a child, create Unix shared-memory objects
 // or persist anonymous pages to a file. Report that to BCL capability probes.
 static int UnsupportedFileOperation(void) { errno = ENOTSUP; return -1; }
+// Horizon exposes read-only FsTimeStampRaw metadata, no utimens operation.
+// Preserve the failure contract on both paths instead of a missing P/Invoke.
+int32_t SystemNative_UTimensat(const char* path, TimeSpec* times)
+{
+    (void)times;
+    FileStatus status;
+    return SystemNative_Stat(path, &status) == 0 ? UnsupportedFileOperation() : -1;
+}
+int32_t SystemNative_FUTimens(intptr_t fd, TimeSpec* times)
+{
+    (void)times;
+    FileStatus status;
+    return SystemNative_FStat(fd, &status) == 0 ? UnsupportedFileOperation() : -1;
+}
 int32_t SystemNative_IsMemfdSupported(void) { return 0; }
 intptr_t SystemNative_MemfdCreate(const char* name, int32_t readOnly)
 { (void)name; (void)readOnly; return UnsupportedFileOperation(); }
@@ -488,7 +639,7 @@ int32_t SystemNative_CopyFile(intptr_t sourceFd, intptr_t destinationFd, int64_t
         int32_t size = sourceLength < (int64_t)sizeof(buffer) ? (int32_t)sourceLength : (int32_t)sizeof(buffer);
         int32_t count = SystemNative_Read(sourceFd, buffer, size);
         if (count < 0) { if (errno == EINTR) continue; return -1; }
-        if (!count) break;
+        if (!count) { errno = EIO; return -1; }
         for (int32_t pos = 0; pos < count;)
         {
             int32_t written = SystemNative_Write(destinationFd, buffer + pos, count - pos);

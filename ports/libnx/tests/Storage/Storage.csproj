@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="$(LocalLibnxSdk)/Sdk/Sdk.props" Condition="'$(LocalLibnxSdk)' != ''" />
+  <PropertyGroup>
+    <TargetFramework>net11.0-libnx</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LibnxTitle>NativeAOT storage</LibnxTitle>
+  </PropertyGroup>
+</Project>
