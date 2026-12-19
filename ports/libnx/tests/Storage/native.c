@@ -25,6 +25,15 @@ int main(void)
     fprintf(stderr, "NX.FS.NATIVE space rc=%x/%x total=%lld free=%lld\n", a, b, (long long)total, (long long)available);
     REQUIRE(R_SUCCEEDED(a) && R_SUCCEEDED(b) && total > 0 && available >= 0 && available <= total);
 
+    REQUIRE(R_SUCCEEDED(romfsInit()));
+    char contents[32] = {0};
+    FILE* probe = fopen("romfs:/probe.txt", "r");
+    REQUIRE(probe && fgets(contents, sizeof(contents), probe) && fclose(probe) == 0);
+    contents[strcspn(contents, "\r\n")] = 0;
+    REQUIRE(!strcmp(contents, "libnx-storage"));
+    REQUIRE(R_SUCCEEDED(romfsExit()));
+    fprintf(stderr, "NX.FS.NATIVE romfs mounted, contents matched, unmounted\n");
+
     // The symbols exist in newlib but its generic helper can fail with ENOSYS.
     char temporary[] = "sdmc:/newlib-XXXXXX";
     char* created = mkdtemp(temporary);

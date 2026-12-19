@@ -10,7 +10,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $exe = Get-Item -LiteralPath $EdenCli
 $inputFile = Get-Item -LiteralPath $Nro
-$run = Join-Path $Output ([Guid]::NewGuid().ToString('N'))
+$outputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+$run = Join-Path $outputRoot ([Guid]::NewGuid().ToString('N'))
 foreach ($dir in 'config','log','nand','sdmc','load','dump','tas','screenshots','shader') {
     New-Item -ItemType Directory -Force "$run/user/$dir" | Out-Null
 }
@@ -49,9 +50,13 @@ try {
                 $stream = [IO.File]::Open($log,'Open','Read','ReadWrite, Delete')
                 $reader = [IO.StreamReader]::new($stream)
                 try { [string]$text = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            } catch [IO.IOException] { Start-Sleep -Milliseconds 300; continue }
+            } catch [IO.IOException] {
+                if ($process.HasExited) { throw }
+                Start-Sleep -Milliseconds 300
+                continue
+            }
             if ($text) {
-                if ($text -match 'Unhandled exception:|FailFast|System\.InvalidDataException:') { throw "Guest failed. See $log" }
+                if ($text -match 'Unhandled exception:|FailFast|System\.InvalidDataException:|NX\.FS\.\w+ FAIL') { throw "Guest failed. See $log" }
                 $offset = 0
                 foreach ($marker in $Expect) {
                     $offset = $text.IndexOf([string]$marker, [int]$offset, [StringComparison]::Ordinal)

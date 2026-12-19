@@ -1,0 +1,52 @@
+Eden v0.2.1 / Vulkan / Windows x64
+Eden SHA256=93E9C0972EB922AE1690D1200D000E4ABBDD2ADB8A27B90A136D451629B1BE54
+dotnet SDK 11.0.101 / NativeAOT.Libnx.Sdk 11.0.1-preview.4
+
+libnx 4.12 native NRO SHA256=BE5756086A0006C61C0606DF867BEEB3BBE0C1FDA1C192B247E6D307D6650E87
+NX.FS.NATIVE space rc=0/0 total=4294967296 free=4294967296
+NX.FS.NATIVE romfs mounted, contents matched, unmounted
+NX.FS.NATIVE mkdtemp=0 errno=88
+NX.FS.NATIVE mkstemps=1 errno=0
+NX.FS.NATIVE modified=0 inode=0
+NX.FS.NATIVE raw rc=0 valid=0 modified=1797694381
+NX.FS.NATIVE duplicate fd=-1 errno=17
+NX.FS.NATIVE PASS exit=0
+Eden exit=0
+
+Windows x64 NRO SHA256=D278F02ED3742998FDBC963F82131E1FC0D2E7634E0DA7C9EE549E4034E23AE9
+NX.FS.MANAGED start
+NX.FS.MANAGED drives=1 total=4294967296 free=4294967296 available=4294967296
+NX.FS.MANAGED romfs=mounted contents=ok capacity=rejected
+NX.FS.MANAGED timestamp-path=IOException
+NX.FS.MANAGED timestamp-handle=IOException
+NX.FS.MANAGED temps=64 cleanup=ok
+NX.FS.MANAGED views=32 private=isolated shared-writes=rejected
+NX.FS.MANAGED PASS exit=0
+Eden exit=0
+
+Linux x64 NRO SHA256=C91A10B18FE8FFA2BE6067AABB511540E13CB1DB8E0FC0FB45D150877EB72943
+NX.FS.MANAGED start
+NX.FS.MANAGED drives=1 total=4294967296 free=4294967296 available=4294967296
+NX.FS.MANAGED romfs=mounted contents=ok capacity=rejected
+NX.FS.MANAGED timestamp-path=IOException
+NX.FS.MANAGED timestamp-handle=IOException
+NX.FS.MANAGED temps=64 cleanup=ok
+NX.FS.MANAGED views=32 private=isolated shared-writes=rejected
+NX.FS.MANAGED PASS exit=0
+Eden exit=0
+
+ManagedHeap 768 MiB NRO SHA256=260A26C381A7CCBC426EC12646B2EDB82F06BC3F170BEA6670A35D1BBFBD03CD
+[libnx] managed heap limit 805306368
+[libnx] managed heap pass 1
+[libnx] managed heap pass 2
+Eden exit=0
+ManagedHeap 384 MiB NRO SHA256=CD23AF3D4C7AAA817E2073378D60840C25500C977AD6854BA4A1FB28B7C24741
+[libnx] managed heap limit 402653184
+[libnx] expected limit reached
+Eden exit=0
+
+11.0.1-preview.3 Windows baseline (before the new PAL functions)
+NX.FS.MANAGED FAIL exit=1 System.DllNotFoundException: Unable to load shared library 'libSystem.Native' or one of its dependencies.
+   at Interop.Sys.GetAllMountPoints(, Void*)
+   at Interop.Sys.GetAllMountPoints()
+   at System.IO.DriveInfo.GetDrives()

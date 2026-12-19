@@ -29,6 +29,24 @@ try
     }
     catch (IOException) { }
 
+    uint mounted = Libnx.Nx.romfsInit();
+    Check(mounted == 0, $"romfsInit failed {mounted:X8}");
+    try
+    {
+        var rom = Array.Find(DriveInfo.GetDrives(), drive => drive.Name.TrimEnd('/') == "/romfs");
+        Check(rom is { IsReady: true } && rom.DriveFormat == "romfs", "RomFS mount missing");
+        Check(File.ReadAllText("/romfs/probe.txt").Trim() == "libnx-storage", "RomFS read");
+        try
+        {
+            _ = rom.TotalFreeSpace;
+            throw new InvalidOperationException("Reported a writable RomFS capacity");
+        }
+        catch (IOException) { }
+        Console.WriteLine("NX.FS.MANAGED romfs=mounted contents=ok capacity=rejected");
+    }
+    finally { Check(Libnx.Nx.romfsExit() == 0, "romfsExit"); }
+    Check(!Array.Exists(DriveInfo.GetDrives(), d => d.Name.TrimEnd('/') == "/romfs"), "Remnant mount");
+
     string timestampPath = Path.GetTempFileName();
     try
     {
