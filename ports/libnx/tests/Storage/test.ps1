@@ -18,14 +18,19 @@ try {
     $tool = (Resolve-Path -LiteralPath "$sdk/devkitpro").Path
     $bin = "$tool/devkitA64/bin"
     $envPath = $env:Path
+    $oldKit = $env:DEVKITPRO
     try {
+        $env:DEVKITPRO = $tool
         $env:Path = "$bin;$env:Path"
         $flags = @('-O2','-march=armv8-a+crc+crypto','-mtune=cortex-a57','-mtp=soft','-ftls-model=local-exec','-fPIE','-ffunction-sections','-fdata-sections','-D__SWITCH__',"-I$tool/libnx/include","-specs=$tool/libnx/switch.specs")
         & "$bin/aarch64-none-elf-gcc.exe" @flags "$PSScriptRoot/native.c" "-L$tool/libnx/lib" -lnx -o control.elf
         # switch-tools 1.13.1 otherwise omits the ASET table even with --romfsdir.
         & "$tool/tools/bin/nacptool.exe" --create 'Native Storage' libnx '1.0.0' control.nacp
         & "$tool/tools/bin/elf2nro.exe" control.elf control.nro --nacp=control.nacp "--romfsdir=$PSScriptRoot/romfs"
-    } finally { $env:Path = $envPath }
+    } finally {
+        $env:Path = $envPath
+        $env:DEVKITPRO = $oldKit
+    }
     $runner = "$PSScriptRoot/../run-eden.ps1"
     & $runner -EdenCli $exe -Nro ./control.nro -Output ./native -Expect 'NX.FS.NATIVE PASS exit=0' -WaitForExit
     Copy-Item -LiteralPath "$PSScriptRoot/Program.cs" -Destination "NX Storage" -Force
