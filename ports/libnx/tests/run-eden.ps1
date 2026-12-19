@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$Nro,
     [string]$Output = "$PSScriptRoot/../../../artifacts/libnx/eden",
     [string[]]$Expect = @('Hello from C# on net11.0-libnx!'),
-    [ValidateRange(1, 3600)][int]$TimeoutSeconds = 240
+    [ValidateRange(1, 3600)][int]$TimeoutSeconds = 240,
+    [switch]$WaitForExit
 )
 $ErrorActionPreference = 'Stop'
 $exe = Get-Item -LiteralPath $EdenCli
@@ -58,6 +59,16 @@ try {
                     $offset += $marker.Length
                 }
                 if ($offset -ge 0) {
+                    if ($WaitForExit) {
+                        if (!$process.WaitForExit([Math]::Max(1, [int](1000 * ($TimeoutSeconds - $timer.Elapsed.TotalSeconds))))) {
+                            throw "No clean exit after completion marker. See $log"
+                        }
+                        $final = Get-Content -LiteralPath $log -Raw
+                        if ($process.ExitCode -ne 0 -or $final -match 'Unhandled exception:|FailFast|System\.InvalidDataException:|<Critical>|NX\.FS\.\w+ FAIL') {
+                            throw "Eden exit=$($process.ExitCode). See $log"
+                        }
+                        Write-Host "Eden exit=$($process.ExitCode)"
+                    }
                     Write-Host "PASS $($inputFile.Name) in Eden (Vulkan). See $log"
                     return
                 }

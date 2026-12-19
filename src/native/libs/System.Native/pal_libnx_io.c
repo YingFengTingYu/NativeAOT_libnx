@@ -587,8 +587,6 @@ int32_t SystemNative_ShmUnlink(const char* name)
 { (void)name; return UnsupportedFileOperation(); }
 int32_t SystemNative_MAdvise(void* address, uint64_t length, int32_t advice)
 { (void)address; (void)length; (void)advice; return UnsupportedFileOperation(); }
-int32_t SystemNative_MSync(void* address, uint64_t length, int32_t flags)
-{ (void)address; (void)length; (void)flags; return UnsupportedFileOperation(); }
 int32_t SystemNative_ChMod(const char* path, int32_t mode)
 { (void)path; (void)mode; return UnsupportedFileOperation(); }
 int32_t SystemNative_FChMod(intptr_t fd, int32_t mode)

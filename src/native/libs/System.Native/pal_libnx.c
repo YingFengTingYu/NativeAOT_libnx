@@ -219,43 +219,87 @@ void SystemNative_LowLevelMonitor_Signal_Release(LowLevelMonitor* monitor)
         abort();
 }
 
-typedef struct AnonymousMapping
+typedef struct ViewMapping
 {
     uintptr_t address;
     size_t size;
-    struct AnonymousMapping* next;
-} AnonymousMapping;
+    struct ViewMapping* next;
+} ViewMapping;
 static Mutex s_mappingLock;
-static AnonymousMapping* s_mappings;
+static ViewMapping* s_mappings;
+
+// libnx does not provide demand-paged files. Each supported file view owns a
+// private snapshot. Never accept writable MAP_SHARED, which requires coherent
+// updates to the file and other mappings. System.Native signals failure with
+// NULL, not the Unix MAP_FAILED value (a valid-looking pointer to the BCL).
+static int LoadView(intptr_t fd, uint8_t* memory, size_t length, int64_t offset)
+{
+    FileStatus status;
+    if (SystemNative_FStat(fd, &status) != 0)
+        return -1;
+    if ((status.Mode & PAL_S_IFMT) != PAL_S_IFREG || status.Size < offset ||
+        (uint64_t)(status.Size - offset) < length)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    while (length > 0)
+    {
+        int32_t chunk = length > 0x100000 ? 0x100000 : (int32_t)length;
+        int32_t copied = SystemNative_PRead(fd, memory, chunk, offset);
+        if (copied < 0) { if (errno == EINTR) continue; return -1; }
+        if (copied == 0) { errno = EIO; return -1; }
+        memory += copied;
+        length -= (size_t)copied;
+        offset += copied;
+    }
+    return 0;
+}
 
 void* SystemNative_MMap(void* hint, uint64_t length, int32_t protection, int32_t flags, intptr_t fd, int64_t offset)
 {
     (void)hint;
-    if (length == 0 || length > SIZE_MAX - 0xFFF || flags != (PAL_MAP_PRIVATE | PAL_MAP_ANONYMOUS) ||
-        fd != -1 || offset != 0 || (protection != PAL_PROT_NONE && protection != PAL_PROT_READ &&
-        protection != (PAL_PROT_READ | PAL_PROT_WRITE)))
+    if (length == 0 || length > SIZE_MAX - 0xFFF || offset < 0 || (offset & 0xFFF) != 0)
+    {
+        errno = EINVAL;
+        return NULL;
+    }
+    bool anonymous = (flags & PAL_MAP_ANONYMOUS) != 0;
+    bool readOnly = protection == PAL_PROT_READ;
+    bool readWrite = protection == (PAL_PROT_READ | PAL_PROT_WRITE);
+    bool supported = anonymous
+        ? (flags == (PAL_MAP_PRIVATE | PAL_MAP_ANONYMOUS) && fd == -1 && offset == 0 &&
+           (protection == PAL_PROT_NONE || readOnly || readWrite))
+        : ((flags == PAL_MAP_SHARED && readOnly) || (flags == PAL_MAP_PRIVATE && (readOnly || readWrite)));
+    if (!supported)
     {
         errno = ENOTSUP;
-        return (void*)-1;
+        return NULL;
     }
+
     size_t size = (length + 0xFFF) & ~(size_t)0xFFF;
-    AnonymousMapping* entry = malloc(sizeof(*entry));
+    ViewMapping* entry = malloc(sizeof(*entry));
     void* memory = aligned_alloc(0x1000, size);
+    int error = 0;
     if (!entry || !memory)
+        error = ENOMEM;
+    else
     {
-        free(entry);
-        free(memory);
-        errno = ENOMEM;
-        return (void*)-1;
+        if (anonymous)
+            memset(memory, 0, size);
+        else if (LoadView(fd, memory, length, offset) != 0)
+            error = errno;
+        else
+            memset((uint8_t*)memory + length, 0, size - length);
+        if (error == 0 && !readWrite && R_FAILED(svcSetMemoryPermission(memory, size, protection)))
+            error = ENOTSUP;
     }
-    memset(memory, 0, size);
-    if (protection != (PAL_PROT_READ | PAL_PROT_WRITE) &&
-        R_FAILED(svcSetMemoryPermission(memory, size, protection)))
+    if (error != 0)
     {
         free(memory);
         free(entry);
-        errno = ENOTSUP;
-        return (void*)-1;
+        errno = error;
+        return NULL;
     }
     entry->address = (uintptr_t)memory;
     entry->size = size;
@@ -264,6 +308,34 @@ void* SystemNative_MMap(void* hint, uint64_t length, int32_t protection, int32_t
     s_mappings = entry;
     mutexUnlock(&s_mappingLock);
     return memory;
+}
+
+// Caller holds s_mappingLock. A view can be shorter than the aligned block.
+static bool CoversView(uintptr_t start, uint64_t length)
+{
+    for (ViewMapping* entry = s_mappings; entry; entry = entry->next)
+    {
+        if (start >= entry->address && length <= entry->size && start - entry->address <= entry->size - length)
+            return true;
+    }
+    return false;
+}
+
+int32_t SystemNative_MSync(void* address, uint64_t length, int32_t flags)
+{
+    int32_t mode = flags & ~PAL_MS_INVALIDATE;
+    if (length == 0 || ((uintptr_t)address & 0xFFF) != 0 || (mode != PAL_MS_SYNC && mode != PAL_MS_ASYNC))
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    // A private view has no writable backing file. Flush must retain the
+    // caller's private bytes and must never write them back to the original.
+    mutexLock(&s_mappingLock);
+    bool found = CoversView((uintptr_t)address, length);
+    mutexUnlock(&s_mappingLock);
+    if (!found) { errno = ENOMEM; return -1; }
+    return 0;
 }
 
 int32_t SystemNative_MUnmap(void* address, uint64_t length)
@@ -275,7 +347,7 @@ int32_t SystemNative_MUnmap(void* address, uint64_t length)
     }
     size_t size = (length + 0xFFF) & ~(size_t)0xFFF;
     mutexLock(&s_mappingLock);
-    AnonymousMapping** current = &s_mappings;
+    ViewMapping** current = &s_mappings;
     while (*current && ((*current)->address != (uintptr_t)address || (*current)->size != size))
         current = &(*current)->next;
     if (!*current || R_FAILED(svcSetMemoryPermission(address, size, Perm_Rw)))
@@ -284,7 +356,7 @@ int32_t SystemNative_MUnmap(void* address, uint64_t length)
         errno = EINVAL;
         return -1;
     }
-    AnonymousMapping* entry = *current;
+    ViewMapping* entry = *current;
     *current = entry->next;
     mutexUnlock(&s_mappingLock);
     free(address);
@@ -303,15 +375,7 @@ int32_t SystemNative_MProtect(void* address, uint64_t length, int32_t protection
     }
     size_t size = (length + 0xFFF) & ~(size_t)0xFFF;
     mutexLock(&s_mappingLock);
-    bool found = false;
-    for (AnonymousMapping* entry = s_mappings; entry; entry = entry->next)
-    {
-        if (start >= entry->address && size <= entry->size && start - entry->address <= entry->size - size)
-        {
-            found = true;
-            break;
-        }
-    }
+    bool found = CoversView(start, size);
     Result result = found ? svcSetMemoryPermission(address, size, protection) : 1;
     mutexUnlock(&s_mappingLock);
     if (result != 0)
