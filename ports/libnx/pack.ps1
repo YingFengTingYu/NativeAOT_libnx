@@ -43,6 +43,18 @@ try {
         if ($IsLinux) { $scripts = @('install-workload-linux.sh','install-toolchain-linux.sh','devkitpro.linux-x64.lock.json','workload/WorkloadManifest.json','workload/WorkloadManifest.targets') }
         if ($ForRelease) { $scripts += @('install-toolchain.ps1','devkitpro.lock.json') }
         foreach ($name in $scripts) {
+            if ($name -eq 'install-libnx.ps1') {
+                # An embedded installer cannot pin its own ZIP. Keep its private and
+                # system entry points offline so neither can fetch the previous kit.
+                $version = $manifest.packs.'NativeAOT.Libnx.Sdk'.version
+                $local = Get-Content -LiteralPath "$PSScriptRoot/$name" -Raw
+                $local = $local -replace '(?m)^[$]release = .+$', ('$$release = ' + "'$version'")
+                $local = $local -replace '(?m)^[$]sha256 = .+$', '$$sha256 = $null'
+                if (!$local.Contains('$sha256 = $null')) { throw 'Missing local installer marker.' }
+                $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open(), [Text.UTF8Encoding]::new($false))
+                try { $writer.Write($local) } finally { $writer.Dispose() }
+                continue
+            }
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$PSScriptRoot/$name", $name)
         }
         foreach ($pack in $manifest.packs.PSObject.Properties) {

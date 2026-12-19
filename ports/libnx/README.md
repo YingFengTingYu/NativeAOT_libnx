@@ -10,7 +10,7 @@
 
 ### 安装到本机的系统 SDK
 
-从 [11.0.1-preview.3](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.3) 下载 [install-libnx.ps1](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/download/v11.0.1-preview.3/install-libnx.ps1) 和 [脚本校验文件](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/download/v11.0.1-preview.3/install-libnx.ps1.sha256)。在下载目录打开管理员 PowerShell 7，校验并安装。脚本会自动下载并验证 ZIP。
+从 [11.0.1-preview.4](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.4) 下载 [install-libnx.ps1](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/download/v11.0.1-preview.4/install-libnx.ps1) 和 [脚本校验文件](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/download/v11.0.1-preview.4/install-libnx.ps1.sha256)。在下载目录打开管理员 PowerShell 7，校验并安装。脚本会自动下载并验证 ZIP。
 
 ```powershell
 if ((Get-FileHash ./install-libnx.ps1).Hash -ne ((Get-Content ./install-libnx.ps1.sha256 -Raw) -split '\s+')[0]) {
@@ -19,7 +19,7 @@ if ((Get-FileHash ./install-libnx.ps1).Hash -ne ((Get-Content ./install-libnx.ps
 ./install-libnx.ps1 -System
 ```
 
-也可从源码仓库根目录运行 `./ports/libnx/install-libnx.ps1 -System`。为兼容已固定 ZIP 校验值的 CI，预览版 3 的原 ZIP 保持不变。已解压该 ZIP 时，使用新下载的脚本执行 `./install-libnx.ps1 -System -Kit ./libnx-kit` 可复用其中的包。
+也可从源码仓库根目录运行 `./ports/libnx/install-libnx.ps1 -System`。已解压 preview.4 的 Windows ZIP 时，可以在解压目录中直接执行 `./install-workload.ps1 -System`。压缩包中的脚本读取同目录的工作负载，安装时另行校验和获取锁定版本的 devkitPro。
 
 系统模式面向通过 Visual Studio 或 MSI 安装在 `C:\Program Files\dotnet` 的 .NET 11.0.1xx x64。它在 `sdk-manifests/11.0.100`、`packs` 和 `template-packs` 下添加 libnx，并在 Windows 的独立工作负载列表中登记 `libnx`。它保留现有安装器类型及其他工作负载，不修改 PATH。重新打开普通终端即可使用。已有的独立 CLI 会话仍使用自己的 SDK。
 
@@ -44,7 +44,7 @@ dotnet new libnx -o MyGame
 dotnet publish ./MyGame -c Release -o ./out
 ```
 
-CI 也可下载 [预编译 ZIP 及校验文件](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.3)，固定校验值并运行解压目录的安装脚本。
+CI 也可下载 [预编译 ZIP 及校验文件](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.4)，固定校验值并运行解压目录的安装脚本。
 
 ```powershell
 $zip = './NativeAOT.Libnx.Workload.win-x64.zip'
@@ -102,6 +102,10 @@ NRO 可直接构建，不需要密钥。当前验证覆盖 NRO。NSP 仅做参�
 
 [托管堆测试](tests/ManagedHeap)在每轮写入并校验 80 个 8 MiB 数组，回收后重复一次。在 Eden 上已验证上述配置通过，覆盖为 384 MiB 的测试程序在达到限制后捕获了 `OutOfMemoryException`。
 
+## 文件和存储
+
+preview.4 支持枚举已挂载的 SD 根目录和 RomFS，查询 SD 容量，使用 `Path.GetTempFileName()`、`Directory.CreateTempSubdirectory()` 以及只读或写时复制的 `MemoryMappedFile` 文件视图。视图在创建时读入快照并占用相应内存，不能用作多个写入者的共享映射。共享写视图、RomFS 容量及文件时间设置会报错。详见[原生对照与两种宿主的模拟器验证](tests/Storage)。
+
 ## 绑定范围和 ABI
 
 使用 `using static Libnx.Nx;`，示例见 [Program.cs](samples/Hello/Program.cs)。绑定保留原始函数名、枚举、联合体、结构体、位域、内联数组、指针和回调。字符串按 C 接口使用以零结尾的字节序列，原生 bool 为 1 字节。指针的所有权、固定和回调生命周期由调用方管理。原生服务仍要求正确初始化、权限和固件版本。
@@ -132,6 +136,8 @@ NRO 可直接构建，不需要密钥。当前验证覆盖 NRO。NSP 仅做参�
 更新 libnx 时，安装 Python 3.10+ 及 `libclang==18.1.1`，将 `CLANG_INCLUDE` 指向 Clang 内建头文件目录，将 `DEVKITPRO` 指向 devkitPro 根目录。运行 `python ports/libnx/generate.py` 后核对清单、类型和内联桥的变更，并重新执行链接和 ABI 测试。
 
 ## Linux x64 预览
+
+可直接从 [preview.4 发布页](https://github.com/YingFengTingYu/NativeAOT_libnx/releases/tag/v11.0.1-preview.4) 下载 `NativeAOT.Libnx.Workload.linux-x64.zip` 和同名 `.sha256` 校验文件，按下方独立 CLI 步骤安装。
 
 Linux 使用同一个项目模板和 libnx 4.12.0 绑定，但需要 Linux 版 host JIT 和 devkitPro。不能把 Windows 的 ZIP 安装到 Linux。当前 Linux 路径只提供独立 CLI 安装，不改发行版或系统 .NET 的 workload，不需要 Docker。
 

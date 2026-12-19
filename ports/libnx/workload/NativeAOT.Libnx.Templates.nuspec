@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
   <metadata>
     <id>NativeAOT.Libnx.Templates</id>
-    <version>11.0.1-preview.3</version>
+    <version>11.0.1-preview.4</version>
     <authors>NativeAOT_libnx contributors</authors>
     <description>C# project template for net11.0-libnx</description>
     <packageTypes><packageType name="Template" /></packageTypes>

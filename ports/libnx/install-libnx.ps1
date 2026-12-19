@@ -13,8 +13,8 @@ if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchite
     throw 'Use PowerShell 7 x64 on Windows.'
 }
 # The release packer pins these two lines in the downloadable installer.
-$release = '11.0.1-preview.3'
-$sha256 = 'a1566a8582c919d5a12be3d7d88d219ff31e2e4b8ab4e2e99cf315d4c174e056'
+$release = '11.0.1-preview.4'
+$sha256 = '01c09e2f21ac61bec57e404df260dc7b378b347aaa417c23c908918ed3611701'
 $band = '11.0.100'
 $Cache = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Cache))
 
@@ -51,6 +51,10 @@ function Remove-LibnxStage([string]$Path, [string]$Parent) {
 
 if (!$System) {
     if (!$Root) { $Root = "$env:LOCALAPPDATA/NativeAOT.Libnx/$release/dotnet" }
+    if (!$sha256) {
+        & "$PSScriptRoot/install-workload.ps1" -Root $Root -ToolchainCache $Cache
+        return
+    }
     $stage = Join-Path $Cache ".libnx-stage-$([guid]::NewGuid().ToString('N'))"
     try {
         Expand-LibnxRelease $stage
@@ -134,6 +138,7 @@ try {
         $version = $installed
         $paths = Get-LibnxLocations $installed '11.0.1'
     } else {
+        if (!$Kit -and !$sha256) { $Kit = $PSScriptRoot }
         if (!$Kit) {
             if ($Feed) { throw '-Feed requires an explicit -Kit.' }
             $Kit = Join-Path $stage kit
